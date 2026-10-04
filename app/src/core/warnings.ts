@@ -1,0 +1,126 @@
+// Adaptive voice warnings (replace the minor project's fixed beep).
+// The message depends on the TYPE of problem, its SEVERITY (risk level), PERSISTENCE (events already
+// require 1.5–3 s) and REPETITION (stronger wording if it happens again), with cooldowns so it does not nag.
+import { CONFIG } from './config'
+import { playBeep } from './beep'
+import type { DriverSignals, RiskLevel, Warning, WarningType } from './signals'
+
+// Most important first
+const PRIORITY: WarningType[] = ['critical', 'drowsy', 'phone', 'distraction', 'overspeed', 'mild']
+
+const MESSAGES: Record<WarningType, { normal: string; escalated: string }> = {
+  critical: {
+    normal: 'High risk detected. Please slow down and stay alert.',
+    escalated: 'Danger. High risk again. Slow down and stop safely as soon as possible.',
+  },
+  drowsy: {
+    normal: 'Warning. You appear drowsy.',
+    escalated: 'Warning again. You appear drowsy. Please take a break.',
+  },
+  phone: {
+    normal: 'Please avoid using your phone while driving.',
+    escalated: 'Put the phone away now. Keep your hands and eyes on driving.',
+  },
+  distraction: {
+    normal: 'Please keep your eyes on the road.',
+    escalated: 'Eyes on the road. You keep looking away.',
+  },
+  overspeed: {
+    normal: 'You are exceeding the speed limit.',
+    escalated: 'Slow down. You are still over the speed limit.',
+  },
+  mild: {
+    normal: 'Please stay alert.',
+    escalated: 'You seem tired. Consider taking a short break.',
+  },
+}
+
+// Which warning types are active right now (in priority order)?
+export function activeWarningTypes(s: DriverSignals, shownLevel: RiskLevel): WarningType[] {
+  // Stopped (e.g. at a red light): looking away or at the phone is not warned about.
+  // Unknown speed (no GPS fix) counts as moving, to stay on the safe side.
+  const stopped = s.speedKmh !== null && s.speedKmh < CONFIG.STOPPED_SPEED_KMH
+
+  const active: Record<WarningType, boolean> = {
+    critical: shownLevel === 'CRITICAL',
+    drowsy: s.faceDetected && s.eyeState === 'drowsy',
+    phone: s.isPhoneUse && !stopped,
+    distraction: s.offRoadSeconds >= CONFIG.DISTRACTION_SECONDS && !stopped,
+    overspeed: s.isOverspeed,
+    mild: s.yawnsPer10Min >= CONFIG.MILD_FATIGUE_YAWNS_PER_10MIN || s.perclos >= CONFIG.MILD_FATIGUE_PERCLOS,
+  }
+  return PRIORITY.filter((type) => active[type])
+}
+
+// Decides WHEN and WHAT to warn. Pure logic (no sound), so it is easy to test.
+export function createWarningManager() {
+  const lastSaid: Partial<Record<WarningType, number>> = {} // time each type was last spoken
+
+  // Returns a new Warning if one should be given now, otherwise null.
+  function update(s: DriverSignals, shownLevel: RiskLevel, nowMs: number): Warning | null {
+    const type = activeWarningTypes(s, shownLevel)[0] // most important active problem
+    if (!type) return null
+
+    // Cooldown: same type not repeated too soon. If the most important problem is cooling down,
+    // stay silent (do not fall back to a less important message — that would nag the driver).
+    const cooldownMs = (type === 'critical' ? CONFIG.CRITICAL_WARNING_COOLDOWN_SECONDS : CONFIG.WARNING_COOLDOWN_SECONDS) * 1000
+    const previous = lastSaid[type]
+    if (previous !== undefined && nowMs - previous < cooldownMs) return null
+
+    // Escalation: the same problem was already warned about recently -> stronger wording
+    const escalated = previous !== undefined && nowMs - previous < CONFIG.ESCALATION_WINDOW_MINUTES * 60_000
+    lastSaid[type] = nowMs
+
+    return { type, message: escalated ? MESSAGES[type].escalated : MESSAGES[type].normal, escalated, time: nowMs }
+  }
+
+  return { update }
+}
+
+// ---------- Output: voice + tone ----------
+
+// "Test warnings" (Settings page): plays each warning once, a few seconds apart, through the same
+// announce() used while driving. onMessage reports the text being played (null = finished).
+// Returns a function that stops the test.
+export function playTestWarnings(voiceEnabled: boolean, onMessage: (text: string | null) => void): () => void {
+  const GAP_MS = 4000
+  const timers = PRIORITY.map((type, i) =>
+    window.setTimeout(() => {
+      const message = MESSAGES[type].normal
+      announce({ type, message, escalated: false, time: 0 }, voiceEnabled)
+      onMessage(message)
+    }, i * GAP_MS),
+  )
+  timers.push(window.setTimeout(() => onMessage(null), PRIORITY.length * GAP_MS))
+
+  return () => {
+    timers.forEach(clearTimeout)
+    if (speechAvailable()) window.speechSynthesis.cancel()
+    onMessage(null)
+  }
+}
+
+export function speechAvailable(): boolean {
+  return typeof window !== 'undefined' && 'speechSynthesis' in window
+}
+
+// Play a warning. Voice when enabled and available; a tone for urgent ones; tone-only fallback otherwise.
+// (The on-screen banner text is shown by the Live page from DriverSignals.lastWarning.)
+export function announce(warning: Warning, voiceEnabled: boolean) {
+  const urgent = warning.type === 'critical' || warning.type === 'drowsy' || warning.escalated
+  const useVoice = voiceEnabled && speechAvailable()
+
+  if (warning.type === 'critical') {
+    playBeep(1200, 300) // two high beeps for critical risk
+    setTimeout(() => playBeep(1200, 300), 400)
+  } else if (urgent || !useVoice) {
+    playBeep(1000, 400) // urgent warnings, or the only sound when voice is off
+  }
+
+  if (useVoice) {
+    window.speechSynthesis.cancel() // newest warning replaces any message still being spoken
+    const utterance = new SpeechSynthesisUtterance(warning.message)
+    utterance.rate = 1.05
+    window.speechSynthesis.speak(utterance)
+  }
+}

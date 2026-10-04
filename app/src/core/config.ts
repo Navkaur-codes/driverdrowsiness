@@ -1,0 +1,144 @@
+// All thresholds and timings in ONE place.
+// Logic files import from here instead of using hard-coded numbers,
+// so every value is easy to find, explain and tune.
+// New phases add their own section below.
+
+// ---------- Phase 1: Face tracking + EAR (drowsiness) ----------
+
+// Same eye landmark indices as the minor project (drowsyfinal.py).
+// Order per eye: [p1, p2, p3, p4, p5, p6] -> p1/p4 = corners, p2-p6 and p3-p5 = vertical pairs.
+export const LEFT_EYE = [362, 385, 387, 263, 373, 380]
+export const RIGHT_EYE = [33, 160, 158, 133, 153, 144]
+
+export const CONFIG = {
+  // How many faces MediaPipe looks for. We then pick the largest one (the driver).
+  MAX_FACES: 2,
+
+  // EAR below this value = eye closed.
+  // Starts at the minor project's value (0.3); tune after checking real values from the web model.
+  EAR_THRESHOLD: 0.3,
+
+  // Eyes closed continuously for this many seconds = drowsy.
+  // Replaces the minor project's FRAME_LIMIT = 15 frames, so it works the same at any FPS.
+  CLOSURE_SECONDS: 1.5,
+
+  // PERCLOS = % of time the eyes were closed within this window.
+  PERCLOS_WINDOW_SECONDS: 60,
+
+  // How often the screen numbers are refreshed (per second).
+  // Detection runs every frame; React only re-renders this often to stay smooth.
+  UI_UPDATES_PER_SECOND: 10,
+
+  // ---------- Phase 2: Yawning (MAR) ----------
+
+  // MAR above this value = mouth wide open. Fixed fallback, used when calibration is not available.
+  MAR_THRESHOLD: 0.6,
+  // Calibrated MAR threshold = normal (closed-mouth) MAR + this margin, but never below MAR_THRESHOLD_MIN.
+  MAR_CALIBRATION_MARGIN: 0.3,
+  MAR_THRESHOLD_MIN: 0.4,
+  // Mouth wide open continuously for this long = 1 yawn (so talking does not count).
+  YAWN_SECONDS: 1.5,
+  // "Yawns per 10 minutes" window (used later by the risk engine).
+  YAWN_RATE_WINDOW_MINUTES: 10,
+
+  // ---------- Phase 2: Calibration ----------
+
+  // Driver looks at the road this long at start; averages become their personal baseline.
+  CALIBRATION_SECONDS: 3,
+  // Personal EAR threshold = baseline (open-eye) EAR x this ratio.
+  CALIBRATED_EAR_RATIO: 0.75,
+
+  // ---------- Phase 2: Head pose + attention ----------
+
+  // Head turned more than this (left/right), compared with the calibrated "road" position = looking away.
+  YAW_LIMIT_DEG: 25,
+  // Head tilted down more than this = looking down (lap / phone).
+  PITCH_DOWN_LIMIT_DEG: 20,
+  // Head tilted up more than this = looking up.
+  PITCH_UP_LIMIT_DEG: 20,
+  // Not looking at the road continuously for this long = 1 distraction event (short mirror checks are fine).
+  DISTRACTION_SECONDS: 2,
+
+  // ---------- Phase 3: Phone detection (pretrained YOLO) ----------
+
+  // COCO dataset class number for "cell phone" (YOLO detects 80 classes; we keep only this one).
+  PHONE_CLASS_ID: 67,
+  // Minimum YOLO confidence to accept a phone box.
+  PHONE_CONFIDENCE: 0.4,
+  // Boxes overlapping more than this are duplicates of the same phone (Non-Maximum Suppression).
+  PHONE_NMS_IOU: 0.45,
+  // Run YOLO about 4 times per second (not every frame) so face tracking stays smooth.
+  PHONE_DETECT_INTERVAL_MS: 250,
+  // Phone visible + driver looking away/down continuously this long = 1 possible phone-use event.
+  PHONE_USE_SECONDS: 1.5,
+
+  // ---------- Phase 3: Speed (GPS) ----------
+
+  // Default speed limit set by the user (changeable in Settings).
+  DEFAULT_SPEED_LIMIT_KMH: 60,
+  // Small margin allowed above the limit before it counts as overspeed.
+  OVERSPEED_TOLERANCE_KMH: 5,
+  // Above limit + tolerance continuously this long = 1 overspeed event.
+  OVERSPEED_SECONDS: 3,
+  // Ignore GPS readings less accurate than this (metres).
+  GPS_MAX_ACCURACY_M: 50,
+  // Speed shown = average of the last N readings (smooths GPS jumps).
+  SPEED_SMOOTHING_SAMPLES: 5,
+
+  // ---------- Phase 4: Risk engine ----------
+
+  // Maximum risk points for each factor (score = sum of points x severity, capped at 100).
+  // Order of danger: eyes closed > phone / overspeed > looking away > yawning.
+  RISK_POINTS: {
+    drowsy: 60,
+    phone: 50,
+    overspeed: 50,
+    distraction: 40,
+    yawn: 20,
+  },
+
+  // When each factor's severity reaches 1.0 (full points)
+  DROWSY_FULL_CLOSURE_SECONDS: 2, // eyes closed this long
+  DROWSY_FULL_PERCLOS: 30, // or PERCLOS this high (%)
+  YAWN_FULL_PER_10MIN: 3, // or this many yawns in 10 minutes
+  DISTRACTION_FULL_SECONDS: 3, // looking away this long
+  OVERSPEED_FULL_PERCENT: 20, // speed this % above limit + tolerance
+
+  // Extra distraction severity when the driver keeps looking away again and again
+  REPEATED_DISTRACTION_COUNT: 3, // this many distraction events...
+  REPEATED_DISTRACTION_MINUTES: 5, // ...within this many minutes
+  REPEATED_DISTRACTION_BONUS: 0.2,
+
+  // A phone that is only visible (not in use) is a small risk
+  PHONE_VISIBLE_SEVERITY: 0.3,
+
+  // Speed context: phone/distraction matter less when stopped, more at high speed
+  STOPPED_SPEED_KMH: 5,
+  STOPPED_FACTOR: 0.3,
+  HIGH_SPEED_KMH: 60,
+  HIGH_SPEED_FACTOR: 1.2,
+
+  // Combination rule: this many factors at this severity at the same time = CRITICAL
+  COMBINATION_MIN_FACTORS: 2,
+  COMBINATION_SEVERITY: 0.7,
+
+  // Risk level limits (score 0–100): LOW < 25 <= MEDIUM < 50 <= HIGH < 75 <= CRITICAL
+  RISK_MEDIUM_FROM: 25,
+  RISK_HIGH_FROM: 50,
+  RISK_CRITICAL_FROM: 75,
+
+  // Hysteresis: a new level must hold this long before it is shown (stops flickering)
+  RISK_RAISE_HOLD_SECONDS: 1,
+  RISK_LOWER_HOLD_SECONDS: 3,
+
+  // ---------- Phase 4: Voice warnings ----------
+
+  // The same warning type is not repeated within this time
+  WARNING_COOLDOWN_SECONDS: 20,
+  CRITICAL_WARNING_COOLDOWN_SECONDS: 8,
+  // Same warning again within this time -> stronger wording + tone
+  ESCALATION_WINDOW_MINUTES: 5,
+  // "Mild fatigue" warning when yawns in the last 10 min or PERCLOS reach these
+  MILD_FATIGUE_YAWNS_PER_10MIN: 2,
+  MILD_FATIGUE_PERCLOS: 15,
+}

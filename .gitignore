@@ -1,0 +1,17 @@
+# Dependencies and build output (recreated by `npm install` / `npm run build`)
+node_modules/
+dist/
+
+# One-time YOLO export tools: Python venv (~1 GB) and the original PyTorch model.
+# The app only needs app/public/models/yolo11n.onnx (committed).
+tools/
+
+# Local editor / Claude Code settings
+.claude/
+.vscode/
+.idea/
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
