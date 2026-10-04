@@ -1,7 +1,7 @@
 # DriveSafe AI — Project Progress
 
 > **Read this first in every new chat.** This file tracks what is done, what is next, and what to say in the viva.
-> Full plan: [PLAN.md](PLAN.md) · Project guide (per phase): [CLAUDE.md](CLAUDE.md) · Viva notes: [VIVA_NOTES.md](VIVA_NOTES.md) · Global rules: [../CLAUDE.md](../CLAUDE.md)
+> Full plan: [PLAN.md](PLAN.md) · Project guide (per phase): [CLAUDE.md](CLAUDE.md) · Viva notes: [VIVA_NOTES.md](VIVA_NOTES.md) · User guide: [USER_GUIDE.md](USER_GUIDE.md) · Global rules: [../CLAUDE.md](../CLAUDE.md)
 
 ---
 
@@ -34,7 +34,7 @@ Status key: ⬜ Not started · 🟡 In progress · ✅ Done · ⚠️ Done using
 | 1 | Foundation + camera + EAR | Create the web app, open the camera, bring the minor-project eye logic into it | 03 Oct, ~2.5 h | ✅ |
 | 2 | Yawning + head direction | Detect yawns and whether the driver is looking away from the road | 04 Oct, ~2.5 h | ✅ |
 | 3 | Phone (YOLO) + speed (GPS) | Spot a phone in the camera, read the speed and catch overspeeding | 04 Oct, ~3 h | ✅ |
-| 4 | Risk engine + voice warnings | Join everything into one risk level and speak the right warning | 04 Oct, ~2 h | 🟡 |
+| 4 | Risk engine + voice warnings | Join everything into one risk level and speak the right warning | 04 Oct, ~2 h | ✅ |
 | 5 | Trip log + report + history | Record the trip, show the safety report, save past trips, export data | 04 Oct, ~2.5 h | ⬜ |
 | 6 | Animations + final testing + docs | Make the UI smooth with GSAP, test everything, prepare the viva material | 04 Oct afternoon, ~2.5 h | ⬜ |
 
@@ -193,7 +193,7 @@ Phone use and overspeeding are two major causes of accidents. They are also new 
 
 ---
 
-### Phase 4 — Risk Engine + Adaptive Voice Warnings 🟡
+### Phase 4 — Risk Engine + Adaptive Voice Warnings ✅
 
 **What we are building:**
 A **"brain"** that looks at all the signals together (drowsy, yawning, distracted, phone, overspeed) and gives one **risk level**: LOW, MEDIUM, HIGH or CRITICAL. Then the app **speaks a warning** that matches the problem, instead of always beeping.
@@ -222,7 +222,7 @@ This is the **main contribution** of the major project. One problem alone is ris
 - [x] **Get stronger if repeated (escalation)** — the same problem again within 5 min → stronger words + a beep. *(Checked: the 2nd drowsy warning says "Warning again. You appear drowsy. Please take a break.")*
 - [x] **Live screen** — big risk ring (score 0–100, coloured by level, main reason, points from each problem), the warning text shown in a banner, and the status label. The old Phase 1 beep is removed — the voice warnings replace it. *(Checked in the browser with a test video: looking away → "keep your eyes on the road"; + 80 km/h → CRITICAL 98 + "High risk detected"; + phone → 100 CRITICAL, phone 60 + overspeed 50, looking away not counted twice.)*
 - [x] **Voice on/off + "Test warnings" button** in Settings — voice is on by default; off = tone + on-screen text only. "Test warnings" plays all 6 messages one by one (4 s apart) so the voice can be checked before driving; it can be stopped. *(Checked in the browser; hearing the voice to be checked on laptop and phone.)*
-- [ ] **Live test of Phase 4** — hear the warnings on laptop and phone; act out the situations and check the risk level and message.
+- [x] **Live test of Phase 4** — hear the warnings on laptop and phone; act out the situations and check the risk level and message. *(User tested 04 Oct: works well.)*
 
 **How we test it:**
 Act out each situation and check that the level and message are as expected:
@@ -244,7 +244,12 @@ Also check that the same message is not repeated within the cooldown.
 - "Adaptive warnings replace the minor project's fixed beep: they depend on the type of risk, how serious it is, and how often it repeats."
 
 **Notes / what actually happened:**
-- _(fill in while working)_
+- Built the multimodal risk engine: severity 0–1 per problem → max points (drowsy 60, phone 50, overspeed 50, looking away 40, yawning 20) → speed context (× 0.3 stopped, × 1.2 above 60 km/h), no double counting of phone + looking away, combination rule (2 serious problems → CRITICAL) → LOW / MEDIUM / HIGH / CRITICAL with anti-flicker hold and the top reason. Checked with 26 automatic tests.
+- Built adaptive voice warnings: 6 messages + stronger repeat wording, priority, 20 s cooldown (8 s critical), escalation within 5 min, tone fallback, no looking-away/phone warning at a red light. Checked with 23 automatic tests.
+- Live screen: risk ring, warning banner; the old Phase 1 beep is removed. Settings: voice on/off + Test warnings.
+- Changes vs the plan (user decisions): points instead of percentage weights; no warnings at a red light. Bug found by tests and fixed: the "2 yawns" mild-fatigue trigger.
+- Also prepared the app for Vercel deployment (vercel.json, .gitignore, Node version, READMEs) and wrote the User Guide.
+- **The user tested it live on 2026-10-04: Phase 4 works well.**
 
 ---
 
@@ -393,4 +398,4 @@ The full 10-step demo works from start to finish on both the laptop and the phon
 
 ## 7. Next chat should start with:
 
-> **"Read CLAUDE.md, docs/progress.md and the Phase 4 section of docs/CLAUDE.md, then continue Phase 4 — Task 4.6: user live test of Phase 4 (hear warnings, act out scenarios, check risk levels), fix if needed, then close Phase 4."**
+> **"Read CLAUDE.md, docs/progress.md and docs/CLAUDE.md. Phases 1–4 are complete and tested. Wait for the user to say when to start Phase 5 (trip logging, report, history) — do not plan or start it before that."**

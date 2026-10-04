@@ -19,6 +19,8 @@ Everything runs **on the device, in the browser** — no video is uploaded and n
 
 Planned next: Phase 5 (trip logging, trip report, history, CSV/JSON export) and Phase 6 (GSAP UI polish, final testing).
 
+**How to use the app:** see the [User Guide](docs/USER_GUIDE.md).
+
 ## Tech stack
 
 React + TypeScript + Vite · Tailwind CSS · lucide-react · MediaPipe Tasks Vision · ONNX Runtime Web (YOLO11n) · Geolocation API · Web Speech API · localStorage
@@ -42,7 +44,7 @@ Import this repository on vercel.com and set **Root Directory = `app`** (framewo
 app/          React web app (src/core = detection + risk logic, src/pages, src/components)
 app/public/models/   MediaPipe face model, YOLO11n ONNX model and their WebAssembly runtimes
 baseline/     the original minor project (drowsyfinal.py)
-docs/         PLAN.md, progress.md, CLAUDE.md (project guide), VIVA_NOTES.md
+docs/         PLAN.md, progress.md, CLAUDE.md (project guide), VIVA_NOTES.md, USER_GUIDE.md
 ```
 
 ## Notes

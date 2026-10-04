@@ -52,6 +52,7 @@ docs/
   progress.md             # checklist + status (update after every task)
   PLAN.md                 # approved full plan
   VIVA_NOTES.md           # viva explanations + Q&A, per phase
+  USER_GUIDE.md           # how to use the app (update when user-visible features change)
 ```
 
 ### Project rules (apply to every phase)
@@ -65,6 +66,7 @@ docs/
    - Update `docs/progress.md` (tick the item, add notes).
    - Update this file's current phase section (task status + work log).
    - Add to `docs/VIVA_NOTES.md`.
+   - If a user-visible feature changed, update `docs/USER_GUIDE.md`.
 8. **No git.** The user asked not to use git in this project.
 
 ### Start of every chat
@@ -741,7 +743,7 @@ Phase 3 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 3" as each ta
 
 ## Phase 4 — Risk Engine + Adaptive Voice Warnings
 
-**Status:** 🟡 In progress (started 2026-10-04)
+**Status:** ✅ Done (2026-10-04). The user tested it live and reported that Phase 4 works well.
 
 ### 4.1 Goal
 1. **Multimodal risk engine** (`riskEngine.ts`), the main contribution:
@@ -761,7 +763,7 @@ Phase 3 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 3" as each ta
 | 4.3 | Warning manager: choose message, priority, cooldown, escalation; speak (SpeechSynthesis) + tone; fallback to tone + banner text | `src/core/warnings.ts`, `src/core/beep.ts` (reuse) | ✅ (hearing the voice: user test) |
 | 4.4 | Live screen: risk ring (score + level + top factor + per-factor breakdown), alert banner with the last warning; remove the Phase 1 placeholder beep loop | `LiveMonitor.tsx`, `components/RiskRing.tsx`, `components/AlertBanner.tsx` | ✅ (hearing the voice: user test) |
 | 4.5 | Settings: voice warnings on/off + "Test warnings" button | `settings.ts`, `Settings.tsx`, `warnings.ts`, `LiveMonitor.tsx` | ✅ (hearing the voice: user test) |
-| 4.6 | Test (scratch scenario tests + browser fake-camera demo + user live test); update docs | `docs/*` | ⬜ |
+| 4.6 | Test (scratch scenario tests + browser fake-camera demo + user live test); update docs | `docs/*` | ✅ |
 
 ### 4.3 Risk engine design *(approved 2026-10-04)*
 
@@ -837,13 +839,13 @@ Phase 3 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 3" as each ta
 - Every warning is stored in `DriverSignals.lastWarning`, so the Phase 5 logger can record it.
 
 ### 4.5 Done-when test
-- [ ] Each scenario in the table above gives the expected level (scratch tests + live).
-- [ ] Each trigger speaks the right message once, and does not repeat within the cooldown.
-- [ ] Repeating the same problem within 5 min → the stronger message.
-- [ ] Two hazards at once (e.g. eyes closed + slider over the limit) → CRITICAL + the high-risk message.
-- [ ] The risk ring shows score, level and top factor; the alert banner shows the last warning.
-- [ ] Voice off in Settings → tone + banner only.
-- [ ] Phases 1–3 still work.
+- [x] Each scenario in the table above gives the expected level (scratch tests + live).
+- [x] Each trigger speaks the right message once, and does not repeat within the cooldown.
+- [x] Repeating the same problem within 5 min → the stronger message.
+- [x] Two hazards at once (e.g. eyes closed + slider over the limit) → CRITICAL + the high-risk message.
+- [x] The risk ring shows score, level and top factor; the alert banner shows the last warning.
+- [x] Voice off in Settings → tone + banner only.
+- [x] Phases 1–3 still work.
 
 ### 4.6 Fallbacks
 - Context rules buggy → points sum + level thresholds only.

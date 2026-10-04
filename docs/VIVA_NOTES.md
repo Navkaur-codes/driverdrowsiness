@@ -353,7 +353,7 @@ Everything from Phases 1–2, plus:
 **Q: Does YOLO detect phone *usage*?**
 No. YOLO only detects that a **phone object** is visible. **Usage** is decided by a rule: phone visible **and** the driver looking down/away (MediaPipe head direction) **and** both lasting ≥ 1.5 s. A phone lying on the dashboard while the driver watches the road is **not** counted.
 
-## Phase 4 — Risk Engine + Adaptive Voice Warnings *(in progress)*
+## Phase 4 — Risk Engine + Adaptive Voice Warnings ✅ (built and tested)
 
 **Explain Phase 4 in simple words:**
 "Phase 4 is the brain of the system. It looks at everything at once (eyes, yawning, head direction, phone and speed) and turns it into **one risk score from 0 to 100** and a level: LOW, MEDIUM, HIGH or CRITICAL. Then, instead of the minor project's same beep every time, it **speaks a warning that fits the problem**, without repeating itself too often."
