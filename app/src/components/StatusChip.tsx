@@ -3,14 +3,15 @@ import { CONFIG } from '../core/config'
 
 // Big coloured label with the driver's current status.
 const STYLES = {
-  noface: { text: 'No face', className: 'bg-slate-800 text-slate-300' },
-  open: { text: 'Awake', className: 'bg-emerald-500/15 text-emerald-400' },
-  closed: { text: 'Eyes closed', className: 'bg-amber-500/15 text-amber-400' },
-  yawning: { text: 'YAWNING', className: 'bg-amber-500/20 text-amber-300' },
-  overspeed: { text: 'OVERSPEED!', className: 'bg-fuchsia-500/20 text-fuchsia-400 animate-pulse' },
-  distracted: { text: 'DISTRACTED!', className: 'bg-orange-500/20 text-orange-400 animate-pulse' },
-  phone: { text: 'PHONE!', className: 'bg-red-500/20 text-red-400 animate-pulse' },
-  drowsy: { text: 'DROWSY!', className: 'bg-red-500/20 text-red-400 animate-pulse' },
+  // Calm states: light tint. Dangerous states: solid colour with white text, so they stand out at a glance.
+  noface: { text: 'No face', className: 'border border-line bg-sunk text-muted' },
+  open: { text: 'Awake', className: 'border border-ok/30 bg-ok/10 text-ok' },
+  closed: { text: 'Eyes closed', className: 'border border-warn/30 bg-warn/10 text-warn' },
+  yawning: { text: 'YAWNING', className: 'border border-warn/30 bg-warn/15 text-warn' },
+  overspeed: { text: 'OVERSPEED!', className: 'bg-high text-white motion-safe:animate-pulse' },
+  distracted: { text: 'DISTRACTED!', className: 'bg-high text-white motion-safe:animate-pulse' },
+  phone: { text: 'PHONE!', className: 'bg-crit text-white motion-safe:animate-pulse' },
+  drowsy: { text: 'DROWSY!', className: 'bg-crit text-white motion-safe:animate-pulse' },
 }
 
 // When several things happen at once, show the most serious one first.
@@ -29,7 +30,7 @@ function pickStatus(s: DriverSignals): keyof typeof STYLES {
 function StatusChip({ signals }: { signals: DriverSignals }) {
   const style = STYLES[pickStatus(signals)]
   return (
-    <div className={`rounded-xl px-4 py-3 text-center text-xl font-bold ${style.className}`}>{style.text}</div>
+    <div className={`rounded-lg px-4 py-3 text-center text-xl font-bold tracking-tight ${style.className}`}>{style.text}</div>
   )
 }
 

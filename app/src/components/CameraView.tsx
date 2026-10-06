@@ -43,7 +43,7 @@ function CameraView({ videoRef, overlayRef }: Props) {
   }, [videoRef, attempt])
 
   return (
-    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-slate-800 bg-black">
+    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-ink bg-ink">
       <video ref={videoRef} className="h-full w-full -scale-x-100 object-cover" playsInline muted />
       {/* Same size, fit and mirroring as the video, so the drawn points line up */}
       {overlayRef && (
@@ -51,16 +51,16 @@ function CameraView({ videoRef, overlayRef }: Props) {
       )}
 
       {status === 'starting' && (
-        <div className="absolute inset-0 flex items-center justify-center text-slate-400">Starting camera…</div>
+        <div className="absolute inset-0 flex items-center justify-center text-white/60">Starting camera…</div>
       )}
 
       {status === 'error' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-          <CameraOff className="text-red-400" size={36} />
-          <p className="text-sm text-slate-300">{errorText}</p>
+          <CameraOff className="text-[#ff8a7a]" size={36} />
+          <p className="text-sm text-white/80">{errorText}</p>
           <button
             onClick={() => setAttempt((n) => n + 1)}
-            className="flex items-center gap-2 rounded-lg bg-slate-800 px-4 py-2 text-sm text-slate-100 hover:bg-slate-700"
+            className="flex items-center gap-2 rounded-md bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-sunk"
           >
             <RefreshCw size={16} /> Try again
           </button>

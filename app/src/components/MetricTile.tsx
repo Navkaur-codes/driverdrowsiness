@@ -4,13 +4,16 @@ type Props = {
   hint?: string
 }
 
-// Small card showing one live number (EAR, PERCLOS, FPS, ...).
+// Small card showing one number (EAR, PERCLOS, FPS, ...). Monospace digits read like a car instrument.
 function MetricTile({ label, value, hint }: Props) {
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900 p-3">
-      <p className="text-xs uppercase tracking-wide text-slate-400">{label}</p>
-      <p className="mt-1 text-2xl font-semibold text-slate-100 tabular-nums">{value}</p>
-      {hint && <p className="text-xs text-slate-500">{hint}</p>}
+    <div className="rounded-md border border-line bg-card p-3">
+      <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted">{label}</p>
+      {/* data-value = the real value, used by the Report page's count-up animation */}
+      <p data-value={value} className="mt-1 font-mono text-2xl font-semibold tracking-tight text-ink tabular-nums">
+        {value}
+      </p>
+      {hint && <p className="mt-0.5 text-xs text-faint">{hint}</p>}
     </div>
   )
 }

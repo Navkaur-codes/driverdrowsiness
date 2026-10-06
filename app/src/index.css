@@ -1,6 +1,28 @@
 @import "tailwindcss";
 
-/* Dark dashboard theme as the base for the whole app */
+/*
+  Light "paper and ink" theme.
+  All app colours are named here once (design tokens), so the whole look can be changed in one place.
+  Tailwind turns each --color-* into classes, e.g. --color-ink -> text-ink, bg-ink, border-ink.
+*/
+@theme {
+  --color-paper: #f3f1ec; /* page background (warm off-white) */
+  --color-card: #ffffff; /* cards and panels */
+  --color-sunk: #ebe8e1; /* pressed / secondary buttons, empty bars */
+  --color-line: #dcd8cf; /* thin borders and dividers */
+  --color-ink: #17181b; /* main text and primary buttons */
+  --color-ink-soft: #3b3d42; /* secondary text */
+  --color-muted: #66686e; /* labels */
+  --color-faint: #8d8f95; /* hints */
+
+  /* Status colours (darker shades so they are readable on a light background) */
+  --color-ok: #1d7a46; /* safe / go */
+  --color-warn: #a96800; /* caution */
+  --color-high: #c2510f; /* high risk */
+  --color-crit: #c42b1c; /* critical / stop */
+  --color-signal: #e8590c; /* brand accent (road-sign orange) */
+}
+
 html,
 body,
 #root {
@@ -9,8 +31,8 @@ body,
 
 body {
   margin: 0;
-  background-color: #0b0f17;
-  color: #e2e8f0;
+  background-color: var(--color-paper);
+  color: var(--color-ink);
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
 }

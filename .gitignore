@@ -15,3 +15,23 @@ tools/
 *.log
 .DS_Store
 Thumbs.db
+
+# Build caches (recreated automatically)
+*.tsbuildinfo
+.vite/
+coverage/
+
+# Secrets / local environment files (never upload these)
+.env
+.env.*
+
+# Python (minor project in baseline/, YOLO export): caches, virtual envs and PyTorch weights.
+# The app only needs the exported app/public/models/yolo11n.onnx, which stays committed.
+__pycache__/
+*.pyc
+venv/
+.venv/
+*.pt
+
+# NOTE: app/public/models/ (~51 MB) must stay committed — the deployed app loads the face model,
+# YOLO and their WebAssembly runtimes from there (YOLO has no internet fallback).

@@ -11,8 +11,9 @@ export const LEFT_EYE = [362, 385, 387, 263, 373, 380]
 export const RIGHT_EYE = [33, 160, 158, 133, 153, 144]
 
 export const CONFIG = {
-  // How many faces MediaPipe looks for. We then pick the largest one (the driver).
-  MAX_FACES: 2,
+  // How many faces MediaPipe looks for (driver + front passenger + one more, e.g. in the back).
+  // The driver is then chosen by the "Driver's seat" setting (pickDriverIndex in faceTracker.ts).
+  MAX_FACES: 3,
 
   // EAR below this value = eye closed.
   // Starts at the minor project's value (0.3); tune after checking real values from the web model.
@@ -24,6 +25,9 @@ export const CONFIG = {
 
   // PERCLOS = % of time the eyes were closed within this window.
   PERCLOS_WINDOW_SECONDS: 60,
+  // PERCLOS is only reported once this much eye data exists (before that it shows 0).
+  // Otherwise, at the start one long blink in a few seconds of data looks like severe fatigue.
+  PERCLOS_MIN_SECONDS: 30,
 
   // How often the screen numbers are refreshed (per second).
   // Detection runs every frame; React only re-renders this often to stay smooth.
@@ -141,4 +145,24 @@ export const CONFIG = {
   // "Mild fatigue" warning when yawns in the last 10 min or PERCLOS reach these
   MILD_FATIGUE_YAWNS_PER_10MIN: 2,
   MILD_FATIGUE_PERCLOS: 15,
+
+  // ---------- Phase 5: Trip logging, report, history ----------
+
+  // One sample of all signals every second (events keep their exact times).
+  // 1/s keeps a 1-hour trip at ~0.9 MB, so it fits in browser storage (~5 MB).
+  LOG_INTERVAL_MS: 1000,
+  // A "drowsiness event" = PERCLOS rising to this % (a sustained fatigue episode)
+  DROWSINESS_EVENT_PERCLOS: 15,
+  // Safety score = 100 - average risk score - event penalties (clamped 0–100).
+  // Points removed for each event in the trip:
+  SAFETY_PENALTIES: {
+    eye_closure: 8,
+    phone_use: 8,
+    drowsiness: 6,
+    overspeed: 5,
+    distraction: 4,
+    yawn: 2,
+  },
+  // Keep only the most recent trips in History (browser storage is small)
+  MAX_SAVED_TRIPS: 10,
 }

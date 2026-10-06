@@ -20,7 +20,7 @@ After the trip it shows a **safety report**.
 **Positioning statement (use this in the presentation):**
 *"A multimodal driver safety monitoring system that combines facial landmark-based fatigue and attention analysis, pretrained object detection for phone detection, GPS-based speed monitoring, multimodal risk assessment, and adaptive voice warnings."*
 
-**Deadline:** all features working by **2026-10-04**.
+**Original target:** **2026-10-04** (Phases 1–4 met it). Phase 5 done 06 Oct; Phase 6 done 06–07 Oct (only the user's real-camera run is left).
 
 ---
 
@@ -35,8 +35,8 @@ Status key: ⬜ Not started · 🟡 In progress · ✅ Done · ⚠️ Done using
 | 2 | Yawning + head direction | Detect yawns and whether the driver is looking away from the road | 04 Oct, ~2.5 h | ✅ |
 | 3 | Phone (YOLO) + speed (GPS) | Spot a phone in the camera, read the speed and catch overspeeding | 04 Oct, ~3 h | ✅ |
 | 4 | Risk engine + voice warnings | Join everything into one risk level and speak the right warning | 04 Oct, ~2 h | ✅ |
-| 5 | Trip log + report + history | Record the trip, show the safety report, save past trips, export data | 04 Oct, ~2.5 h | ⬜ |
-| 6 | Animations + final testing + docs | Make the UI smooth with GSAP, test everything, prepare the viva material | 04 Oct afternoon, ~2.5 h | ⬜ |
+| 5 | Trip log + report + history | Record the trip, show the safety report, save past trips, export data | 06 Oct | ✅ |
+| 6 | Animations + final testing + docs | Make the UI smooth with GSAP, test everything, prepare the viva material | 06–07 Oct | ✅ (user's real-camera run pending) |
 
 ---
 
@@ -64,7 +64,7 @@ Everything else (yawning, phone, risk, report) is built on top of this. It also 
 **Checklist:**
 - [x] **Move the old code** — put `drowsyfinal.py` into the `baseline/` folder so the minor project stays safe and can be shown in the viva.
 - [x] **Create the app** — make a new React + TypeScript project with Vite (the tool that runs the website on our computer).
-- [x] **Add Tailwind CSS** — a quick way to style the pages so they look modern (dark dashboard look).
+- [x] **Add Tailwind CSS** — a quick way to style the pages so they look modern (first a dark look; replaced by a light "paper and ink" theme in Phase 6).
 - [x] **Turn on HTTPS for the phone** — phones only allow camera and GPS on secure (https) pages, so we add a small plugin (`basic-ssl`).
 - [x] **Create the 5 pages (empty for now)** — Home, Live Monitoring, Trip Report, History, Settings, with a menu to move between them (bottom tab bar on phones, top bar on laptops).
 - [x] **Open the camera** (`camera.ts`) — ask permission and show the front camera like a mirror. If it fails, show a clear message with a "Try again" button. *(Error screen checked; live feed to be confirmed on laptop + phone.)*
@@ -72,11 +72,11 @@ Everything else (yawning, phone, risk, report) is built on top of this. It also 
 - [x] **Settings file** (`config.ts`) — one place that holds all numbers (thresholds, timings) so they are easy to change and explain.
 - [x] **Shared notice board** (`signals.ts`) — one `DriverSignals` object where every detector writes what it found; later the risk engine, warnings and logger read from it.
 - [x] **Load MediaPipe Face Landmarker** (`faceTracker.ts`) — the same face-point technology as the minor project, now running inside the browser. Model files are stored inside the app, so it works offline. *(Model loading checked; face detection on live camera to be confirmed.)*
-- [x] **Pick the driver's face** — if more than one face is visible, choose the biggest (closest) face. *(The minor project's left/right choice will be added to Settings later if needed.)*
+- [x] **Pick the driver's face** — if more than one face is visible, choose the biggest (closest) face. *(06 Oct: the minor project's left/right choice was added to Settings as "Driver's seat" — see Phase 6.)*
 - [x] **EAR calculation** (`ear.ts`) — measures how open the eyes are, using the *same formula and same eye points* as the minor project. *(Checked: gives exactly the same numbers as the Python minor-project code.)*
 - [x] **Eyes-closed timer** — instead of counting 15 frames, count **seconds** (e.g. eyes closed ≥ 1.5 s = drowsy). This works the same on slow and fast phones. *(Checked with simulated 30 FPS and 10 FPS: same result.)*
 - [x] **PERCLOS** — the percentage of time the eyes were closed in the last 60 seconds. A standard tiredness measure. *(Checked: 15 s closed out of 60 s = 25 %.)*
-- [x] **Live screen v1** — show the camera with face points drawn on it, a status (No face / Awake / Eyes closed / DROWSY!), tiles for EAR, eyes-closed time, PERCLOS, drowsy events and FPS, and play a simple beep while drowsy. *(Layout checked on phone + laptop size; live behaviour to be tested with a real camera.)*
+- [x] **Live screen v1** — show the camera with face points drawn on it, a status (No face / Awake / Eyes closed / DROWSY!), tiles for EAR, eyes-closed time, PERCLOS, drowsy events and FPS, and play a simple beep while drowsy *(Phase 6: now 15 tiles in 4 groups; FPS moved to a status line)*. *(Layout checked on phone + laptop size; live behaviour to be tested with a real camera.)*
 
 **How we test it:**
 - Open the app on the laptop → camera shows and the EAR number changes when blinking.
@@ -96,7 +96,7 @@ Everything else (yawning, phone, risk, report) is built on top of this. It also 
 - Built the React + Vite web app with HTTPS for phones (laptop uses http://localhost, so there is no certificate warning).
 - MediaPipe FaceLandmarker runs from files stored inside the app (works offline), picking the largest face as the driver.
 - EAR gives exactly the same numbers as the Python minor project; drowsiness is now measured in seconds (1.5 s) instead of 15 frames, and PERCLOS was added.
-- Live screen: face points over the video, status label, tiles (EAR, eyes-closed time, PERCLOS, drowsy events, FPS) and a placeholder beep.
+- Live screen: face points over the video, status label, tiles (EAR, eyes-closed time, PERCLOS, drowsy events, FPS) and a placeholder beep. *(Phase 6: now 15 tiles in 4 groups; FPS moved to a status line.)*
 - **The user tested it on 2026-10-03 and reported that everything works.** EAR_THRESHOLD stays at 0.3.
 
 ---
@@ -138,7 +138,7 @@ Yawning is an early sign of tiredness, before the eyes start closing. Looking aw
 **Notes / what actually happened:**
 - Added MAR + yawn detection (mouth open ≥ 1.5 s = 1 yawn), head angles from the MediaPipe matrix (with a nose-position backup), attention state (Road/Left/Right/Down/Up/Away), distraction events (≥ 2 s away) and an attention score.
 - Added a 3-second personal calibration (eye limit = 75 % of normal EAR, mouth limit from normal MAR, head "road" position) with a safe fallback to fixed limits and a Recalibrate button.
-- Live screen: 12 tiles; the status shows the most serious state (DROWSY > DISTRACTED > YAWNING).
+- Live screen: 12 tiles *(Phase 6: now 15 tiles in 4 groups; FPS moved to a status line)*; the status shows the most serious state (DROWSY > DISTRACTED > YAWNING).
 - **The user tested it live on 2026-10-04:** calibration, yawns, distraction events and drowsiness work.
 - **Fix (04 Oct):** looking RIGHT showed "Left". Cause: MediaPipe measures the head in the camera image, which is not mirrored, so the driver's right is the image's left. Fixed by flipping the left/right (yaw) sign in one place (`getHeadPose` in `headPose.ts`). *(User re-tested 04 Oct: works.)*
 - **Not changed:** leaving the camera view for ≥ 2 s also counts as a distraction ("Away"); Phase 5 Start Trip will reset counters.
@@ -156,7 +156,7 @@ Phone use and overspeeding are two major causes of accidents. They are also new 
 **Checklist:**
 - [x] **New settings + notice-board fields** — added the phone and speed numbers to `config.ts` and the new fields to `DriverSignals`.
 - [x] **Get the YOLO model** — converted the pretrained YOLO11n model to ONNX format with one Python command (no training needed), in a separate Python environment (`tools/yolo-venv`) so the main Python stays untouched. Saved as `app/public/models/yolo11n.onnx` (10 MB). Checked: class 67 = "cell phone". Also installed `onnxruntime-web` (runs the model in the browser) and stored its files inside the app.
-- [x] **Run YOLO in the browser** (`phoneDetector.ts`) — using ONNX Runtime Web, about 3–5 times per second (not every frame, to keep the app fast). *(Model loads in the browser in about 2 s; one detection takes about 100 ms on the laptop. Checked against the official Ultralytics Python code on a sample photo: same objects found, box positions within 1 %.)*
+- [x] **Run YOLO in the browser** (`phoneDetector.ts`) — using ONNX Runtime Web, about 4 times per second (every 250 ms) (not every frame, to keep the app fast). *(Model loads in the browser in about 2 s; one detection takes about 100 ms on the laptop. Checked against the official Ultralytics Python code on a sample photo: same objects found, box positions within 1 %.)*
 - [x] **Keep only "cell phone"** — YOLO knows 80 objects; we only use class 67, "cell phone". Duplicate boxes for the same phone are removed (NMS). *(No false phone in the test photo; a real phone is tested with the camera later.)*
 - [x] **Draw the phone box** on the camera view — orange box with "phone NN%" (the label is flipped back so it reads correctly on the mirrored video). *(To be checked with a real phone.)*
 - [x] **Phone-use rule** (`phoneEvent.ts`) — the phone is visible **AND** the driver is looking down/away **AND** this lasts ≥ 1.5 s → "possible phone use". (YOLO only finds the phone; MediaPipe tells where the driver looks; the rule combines both.) *(Checked with simulated data: phone + looking at the road = no event; looking down without a phone = no event; phone + down 2.5 s = 1 event.)*
@@ -253,7 +253,7 @@ Also check that the same message is not repeated within the cooldown.
 
 ---
 
-### Phase 5 — Trip Logging, Report & History ⬜
+### Phase 5 — Trip Logging, Report & History ✅
 
 **What we are building:**
 A **Start Trip / End Trip** button. During the trip the app records everything. At the end it shows a **Trip Report**, saves the trip to **History**, and lets us **download the data** (CSV/JSON).
@@ -262,15 +262,20 @@ A **Start Trip / End Trip** button. During the trip the app records everything. 
 Drivers (and fleet owners) can see how safely they drove. The saved data is also what we will use later for the research paper.
 
 **Checklist:**
-- [ ] **Data recorder** (`logger.ts`) — about 5 times per second, save the time, EAR, MAR, eyes-closed time, yawn, head angles, attention, phone, speed, overspeed, risk level and warning spoken. Also keep a list of events.
-- [ ] **Trip calculations** (`tripStats.ts`) — duration, distance, average speed, max speed, and counts of each event type.
-- [ ] **Attention score** — % of the trip spent looking at the road.
-- [ ] **Overall safety score (0–100)** — start from 100 and subtract points for each event and for time spent at high risk.
-- [ ] **Most significant risk factor** — the problem that added the most risk during the trip.
-- [ ] **Trip Report page** — all the numbers above as cards.
-- [ ] **Charts** (Recharts) — risk over time, event breakdown, EAR/MAR over time.
-- [ ] **History page** — list of past trips (saved in the browser's localStorage).
-- [ ] **Export buttons** — download CSV and JSON files.
+- [x] **New settings + trip data types** — logging rate, event definitions, safety penalties and the 10-trip History limit in `config.ts`; the shape of a saved trip (samples, events, totals, summary) in `trip.ts`.
+- [x] **Data recorder** (`logger.ts`) — **once per second** (changed from 5/s on 06 Oct so trips fit in browser storage), save the time, EAR, MAR, eyes-closed time, PERCLOS, yawning, head angles, attention, phone, speed, overspeed, risk score and level. Also keep a list of **events** with exact start/end times (eye closures, drowsiness, yawns, distractions, phone use, overspeed, warnings spoken). Looking down at a phone is recorded as phone use only, not also as a distraction. *(Checked with a simulated 60 s trip: every event at the right time, distance and attention score exact.)*
+- [x] **Bug fix found by the trip test: PERCLOS at the start** — in the first seconds there is too little data, so one long blink looked like severe tiredness (false "stay alert" and a false high risk). Now PERCLOS shows 0 % until 30 s of data exist. *(Phase 1 tests still pass.)*
+- [x] **Trip calculations** (`tripStats.ts`) — duration, distance, average speed, max speed, and counts of each event type. Also the average risk score and the % of time at each risk level (LOW / MEDIUM / HIGH / CRITICAL).
+- [x] **Attention score** — % of the trip spent looking at the road. *(Measured every frame during the trip.)*
+- [x] **Overall safety score (0–100)** — 100 − average risk score − points for each event (eye-closure 8, phone 8, drowsiness 6, overspeed 5, distraction 4, yawn 2). *(Formula approved 06 Oct.)* *(Checked with hand-calculated examples, e.g. average risk 8 + 1 eye closure + 2 distractions = 76; a very bad trip stops at 0.)*
+- [x] **Most significant risk factor** — the problem that added the most risk during the trip. It is the problem with the most risk points added up over time (e.g. a long eye closure beats a short glance).
+- [x] **Start Trip / End Trip** on the Live page — Start resets all counters, runs a fresh 3-second calibration and starts recording ("Trip running mm:ss"). End Trip calculates the summary, saves the trip to History and opens its report. Leaving the Live page (or closing the tab) during a trip saves it automatically. *(Checked in the browser with a test video: a 25 s trip with overspeed + phone use was saved with the right events and summary.)*
+- [x] **Trip Report page** — all the numbers above as cards: a big **safety score** (green / amber / red, with its formula shown), main risk factor, attention score, a bar showing time at each risk level, trip statistics, the 6 event counts, and an **event timeline** with times. Opens after End Trip, from History, or shows the latest trip from the Report menu. *(Checked: the report of a saved trip shows exactly its saved numbers.)*
+- [x] **Charts** (Recharts) — risk over time, event breakdown, EAR/MAR over time. The EAR/MAR chart shows your personal limits as dashed lines. *(Checked: all 3 charts draw.)*
+- [x] **Trip saving + export code** (`tripStore.ts`) — saves trips in the browser (last 10; if storage is full, the oldest trips are removed automatically), and makes the CSV (one row per second) and JSON (whole trip) files. *(Checked: a 1-hour trip is about 0.9 MB, so it fits.)*
+- [x] **History page** — list of past trips (saved in the browser's localStorage), newest first, each with its safety score (coloured), date, duration, distance, events and main risk. Tap a trip to open its report; the bin button deletes it (asks first). *(Checked in the browser: open, delete with Cancel / OK, still correct after reload.)*
+- [x] **Live test of Phase 5** — do a real 2–3 minute trip on the laptop (and phone), act out some events, check the report, the History list and the CSV in Excel. *(User tested 06 Oct: everything works.)*
+- [x] **Export buttons** — download CSV (one row per second, opens in Excel) and JSON (the whole trip) from the report. *(Checked in the browser: correct file names, types and content; opening in Excel is for the user to try.)*
 
 **How we test it:**
 - Do a 3-minute test trip with a few acted events → the report counts match what we did.
@@ -287,11 +292,17 @@ Drivers (and fleet owners) can see how safely they drove. The saved data is also
 - "The safety score and the top risk factor give the driver simple feedback after each trip."
 
 **Notes / what actually happened:**
-- _(fill in while working)_
+- Built the trip recorder (1 sample per second + events with exact start/end times + per-frame risk totals), trip statistics (event counts, attention score, average risk, time per risk level, most significant risk factor, safety score = 100 − average risk − event penalties), trip storage (last 10 trips in the browser, oldest dropped when storage is full) and CSV / JSON export.
+- Live page: Start Trip / End Trip with a timer; trips are saved automatically when leaving the page or closing the app.
+- New pages: Trip Report (safety score, main risk factor, stats, event counts, 3 Recharts charts, event timeline, downloads) and History (open / delete trips).
+- User decisions: 1 sample per second (instead of 5) so trips fit in browser storage; safety score uses event counts (not per hour) so short trips are scored fairly.
+- Bug found by the trip test and fixed: PERCLOS was misleading in the first seconds (one long blink looked like heavy fatigue) — now shown only after 30 s of data.
+- Phone use is not double-counted as a distraction in the report (same rule as the risk engine).
+- **The user tested it live on 2026-10-06: everything works.**
 
 ---
 
-### Phase 6 — GSAP Animations + Final Testing + Docs ⬜
+### Phase 6 — GSAP Animations + Final Testing + Docs ✅ (user's real-camera run pending)
 
 **What we are building:**
 Make the app **look polished** with smooth GSAP animations, test the full demo on the phone and laptop, fix bugs, and prepare the presentation material.
@@ -300,15 +311,23 @@ Make the app **look polished** with smooth GSAP animations, test the full demo o
 A smooth, professional UI makes the demo impressive. Final testing makes sure nothing breaks in front of the examiners.
 
 **Checklist:**
-- [ ] **Dashboard entrance** — cards slide/fade in when the Live page opens.
-- [ ] **Risk-level animation** — the risk ring smoothly changes colour/size between LOW → CRITICAL.
-- [ ] **Alert banner** — slides in when a warning happens and slides out after.
-- [ ] **Counting numbers** — report numbers count up from 0.
-- [ ] **Safety score ring** — draws itself around the score.
-- [ ] **Smooth page changes** — a soft fade between pages.
-- [ ] **Respect "reduce motion"** — if the user's device asks for less animation, turn animations off.
-- [ ] **Check speed** — make sure FPS stays the same with animations on and off (animations must never slow down detection).
-- [ ] **Full demo test on laptop and phone:**
+*Order agreed 06 Oct: small fixes first, then animations, then testing, then docs.*
+- [x] **Phone layout** — on a phone the risk ring was below the camera, so the driver had to scroll. Now the warning, risk ring and status label come right below the camera, and the page title is hidden on phones. The laptop layout is unchanged. *(Checked in the browser on a small 360×640 screen: the ring and a 2-line warning fit above the bottom menu. A real phone test is for the user.)*
+- [x] **New light look** *(asked by the user on 06 Oct)* — the whole app now has a light "paper and ink" theme: off-white background, white cards, dark text, instrument-style numbers, no flashy gradients. All colours are named once in `index.css`. Report and History keep exactly the same layout (only colours changed). **Laptop:** the Home page is a two-column start screen with a risk-level legend; on the Live page the detail tiles moved under the camera in 4 labelled groups, and the right side holds only the driver panel (trip, calibration, warning, risk, status, demo), which stays in view while scrolling. *(Checked in the browser on laptop and phone sizes; the real-screen check is for the user.)*
+- [x] **Settings page for laptops + driver's seat** *(asked by the user on 06 Oct)* — on a laptop Settings now has two columns (Driving | Warnings and demo). New setting **Driver's seat: Right (India, UK) / Left (USA, Europe) / Auto**: when a passenger is also in the camera, only the face on the driver's side is followed, like the LEFT/RIGHT choice in the minor project. Auto (the default) keeps the old rule: the largest face. The Live page shows which face is followed. The app now looks for up to **3 faces** (was 2), so a person in the back seat can't hide the driver. *(Checked: the face-choice logic with test faces 8/8, saving the setting, laptop and phone layout. A real test with two people is for the user.)*
+- [x] **Settings: keep screen on, your data, quick speed buttons** *(asked by the user on 07 Oct)* — **Keep screen on** (on by default) stops the phone screen from sleeping while the Live page is open, so monitoring never stops on the dashboard. **Your data** shows how many trips are saved and lets you **export all trips in one JSON file** or **delete all trips**. **Quick buttons** 40 / 60 / 80 / 100 km/h set the speed limit in one tap. The two columns are now the same height. *(Checked in Chrome: buttons, export, delete with Cancel/OK, and the screen lock request; the real phone staying awake is for you to check.)*
+- [x] **Faster first load** — the Report and History pages (and the charts library) are now loaded only when they are opened. The main app file went from 290 kB to 172 kB (−41 %) (about 202 kB after the animations and Settings features were added — still about 30 % smaller), so Home and Live open faster, especially on a phone. *(Checked: on Home the charts are not downloaded; Report, History, a page reload on a report link and the End Trip hand-off all still work.)*
+- [x] **Smaller build** — the build contained an unused second copy of the YOLO runtime file (~14 MB). A small build step in `vite.config.ts` now removes it: the build went from 65 MB to 51 MB. The app still loads the runtime from the same place as before. *(Checked on the production build: the YOLO files load, no errors.)*
+- [x] **Install GSAP** *(approved stack)* — `gsap` 3.15 + `@gsap/react` 2.1, plus one small helper file (`src/animations/motion.ts`) that every animation will use. It runs an animation only if the device has not asked for "reduce motion". *(Checked: runs normally, does not run when reduced motion is requested, and cleans up after itself.)*
+- [x] **Dashboard entrance** — when the Live page opens, the camera, the driver panel and the tile groups fade and slide up one after another (about half a second). *(Checked frame by frame; a flicker found in the first version was fixed.)*
+- [x] **Risk-level animation** — the ring's arc and colour already change smoothly; now, when the level goes **up**, the ring gives a short pulse and the level word drops in; when it goes down, the word just eases in. It only runs when the level changes. *(Checked with the real component.)*
+- [x] **Alert banner** — slides in when a warning happens and slides out when it ends (before, it just vanished). A new warning during the slide-out replaces it cleanly. *(Checked, also with reduced motion.)*
+- [x] **Counting numbers** — when a report opens, the safety score and every number tile count up from 0 to their real value (units like "km" and "min" stay). *(Checked: they always end on the exact real value; a brief flash of the final number was found and fixed.)*
+- [x] **Safety score ring** — *(07 Oct: changed with the user so the Report layout stays the same)* the shield icon next to the score is now a small ring in the score's colour that fills up to the score while the number counts. *(Checked; with reduced motion it shows the final state at once.)*
+- [x] **Smooth page changes** — when you open another page, it fades in softly (a quarter of a second). The menu bar stays still. *(Checked frame by frame: no flash of the new page before the fade.)* **07 Oct, user decision:** no fade on the **Live** and **Report** pages, so they appear at once; Home, History and Settings keep it.
+- [x] **Respect "reduce motion"** — every animation (page fade, Live entrance, risk ring, warning banner, report count-up and ring, flashing status label) is skipped when the device asks for less animation; the page then shows the final state at once. *(Checked for each animation with a simulated setting; the real phone/laptop setting is for the user to try.)*
+- [x] **Check speed** — make sure FPS stays the same with animations on and off (animations must never slow down detection). *(Measured 07 Oct in the browser with a test video, the same 20-second scenario run twice each way, with real risk changes and warnings: animations **on 15.5 / 15.5 FPS**, **off 14.7 / 13.8 FPS** → no slowdown; the small difference is normal variation. To repeat on your laptop: note the FPS on the Live page, then turn Windows "Animation effects" off and compare.)*
+- [ ] **Full demo test on laptop and phone:** 🟡 Claude's browser part done 07 Oct; your real-camera run is pending.
   1. Normal
   2. Eyes closed
   3. Yawn
@@ -319,11 +338,29 @@ A smooth, professional UI makes the demo impressive. Final testing makes sure no
   8. Drowsy + overspeed
   9. Many problems → CRITICAL
   10. End trip → report → export
-- [ ] **Fix bugs** found in testing.
-- [ ] **README** — how to install and run.
-- [ ] **Architecture diagram + screenshots** in `docs/`.
-- [ ] **Final check of `docs/VIVA_NOTES.md`**: make sure every phase is covered and matches what was actually built.
-- [ ] *(Only if time is left)* Put the app online on Vercel.
+
+  **07 Oct — Claude's part ✅ (browser, test video without a face):** steps **5, 6, 7, 9, 10** ran as one real trip: phone → PHONE! + phone warning; overspeed → CRITICAL (with "looking away", because the test video has no face); phone + overspeed → CRITICAL 100; End Trip → saved, report matched exactly what was acted (2 phone uses, 1 overspeed of 30 s, 7 warnings), CSV (one row per second, 16 columns) and JSON downloaded, trip shown in History. No errors, no app bugs found.
+
+  **Your part (real camera — laptop, then phone).** Settings first: speed source **Simulation**, **Demo mode** on, voice on, Driver's seat as needed. On the phone, keep the screen on and the sound up.
+
+  | Step | Do this | You should see / hear |
+  |---|---|---|
+  | 0 | Open Live, look at the road for 3 s, tap **Start Trip** | "Calibrated · EAR limit … · MAR limit …", "Trip running 00:0x", status **Awake**, risk **LOW** |
+  | 1 Normal | Drive normally for ~20 s, speed 40 | LOW, no warnings |
+  | 2 Eyes closed | Close your eyes ~3 s | **DROWSY!** at 1.5 s, risk HIGH at about 2.7 s (a higher level must hold 1 s), "Warning. You appear drowsy." |
+  | 3 Yawn | Yawn (mouth wide open ≥ 1.5 s) | **YAWNING**, Yawns tile +1 |
+  | 4 Look away | Look left, then right, then down, 3–4 s each | Looking tile shows the direction, **DISTRACTED!**, "Please keep your eyes on the road." |
+  | 5 Phone visible | Hold a real phone in view, eyes on the road (or tick Simulate phone) | Phone tile "visible / YOLO nn%", **no** phone warning while looking at the road |
+  | 6 Phone + look down | Look down at the phone ≥ 3 s | **PHONE!**, "Please avoid using your phone while driving." |
+  | 7 Overspeed | Slider to 90 km/h for 5 s, eyes on the road | **OVERSPEED!**, "You are exceeding the speed limit." |
+  | 8 Drowsy + overspeed | Keep 90 km/h and close your eyes 2–3 s | Risk **CRITICAL**, "High risk detected. Please slow down and stay alert." |
+  | 9 Many problems | 90 km/h + look down at the phone | CRITICAL, score near 100 |
+  | 10 End trip | Slider to 30, wait 5 s, tap **End Trip**, then CSV and JSON | Report counts match what you did; CSV opens in Excel; trip in History |
+- [ ] **Fix bugs** found in testing. *(Claude's run found no app bugs; waiting for your run.)*
+- [x] **README** — how to install and run: requirements, all commands, first run, indoor demo, Vercel, folder structure, with screenshots at the top.
+- [x] **Architecture diagram + screenshots** in `docs/` — new [ARCHITECTURE.md](ARCHITECTURE.md) with two diagrams (whole system; trip data flow), the 10 steps that run on every video frame, a folder map and the design rules. Picture versions for slides and 6 app screenshots (Home, Live laptop + phone, Report, History, Settings) are in `docs/screenshots/`. *(The Live screenshots show Chrome's test video; you can replace them with your real face for the presentation.)*
+- [x] **Final check of VIVA_NOTES, USER_GUIDE, progress, README and ARCHITECTURE against the real code** — 3 reviews found no code bugs; ~50 outdated doc statements fixed (07 Oct).
+- [x] **Ready for Vercel** — clean install + build of exactly the files that would be uploaded passed (75 files, 52 MB, largest 13.6 MB). **Before pushing, add and commit all new files** (several are untracked). *(The user uploads to GitHub and deploys to Vercel themselves.)*
 
 **How we test it:**
 The full 10-step demo works from start to finish on both the laptop and the phone.
@@ -335,7 +372,16 @@ The full 10-step demo works from start to finish on both the laptop and the phon
 - "Animations are used only where they help the driver understand the state, for example risk changes and alerts. They never interfere with real-time detection."
 
 **Notes / what actually happened:**
-- _(fill in while working)_
+- Phone layout: warning, risk ring and status right below the camera; page title hidden on phones.
+- New light "paper and ink" theme; Home and Live re-laid out for laptops (Live tiles in 4 groups under the camera, sticky driver panel).
+- Driver's seat setting (Right / Left / Auto) and `MAX_FACES` 3.
+- Settings: two columns, keep screen on, your data (export / delete all trips), quick speed buttons.
+- Report and History lazy-loaded (main file −41 %); removed the duplicate ONNX wasm (build 65 → 51 MB).
+- GSAP animations (Live entrance, risk ring, warning banner, report count-up + score ring, page fade) that respect "reduce motion".
+- FPS with animations on 15.5 / 15.5 vs off 14.7 / 13.8 → no slowdown.
+- Demo steps 5 / 6 / 7 / 9 / 10 passed in the browser; no app bugs found.
+- README, ARCHITECTURE.md (2 diagrams) and screenshots added.
+- User decisions 07 Oct: no page fade on Live / Report; a score ring instead of the shield icon; the Live entrance pause during model start-up is left as is.
 
 ---
 
@@ -348,9 +394,10 @@ The full 10-step demo works from start to finish on both the laptop and the phon
 | Attention | — | Head direction → looking away detection |
 | Phone | — | Pretrained YOLO finds the phone + head direction + time rule |
 | Speed | — | GPS speed + user's speed limit → overspeed |
+| Driver choice | LEFT/RIGHT typed at start | Driver's seat setting (Right / Left / Auto = closest face) |
 | Decision | One rule | Multimodal risk engine (LOW / MEDIUM / HIGH / CRITICAL) |
-| Warning | Same beep every time | Voice messages that depend on the problem, with cooldown |
-| Output | OpenCV window | Modern dashboard, trip report, history, data export |
+| Warning | Same beep every time | Voice messages that depend on the problem, with cooldown, escalation and no nagging at a red light |
+| Output | OpenCV window | Light dashboard with animations, trip report, history, data export |
 | Runs on | Windows laptop | Phone + laptop (browser) |
 
 ---
@@ -364,17 +411,35 @@ The full 10-step demo works from start to finish on both the laptop and the phon
 | 2026-10-03 | Use a **pretrained YOLO** (no training) for phone detection only | Lightweight, free, no dataset needed; YOLO finds the object, the rules decide usage |
 | 2026-10-03 | **User-set speed limit** (no map API) + speed slider for demos | Simple and reliable; a laptop has no GPS |
 | 2026-10-03 | **Rule-based** risk engine (no ML model) | Transparent and easy to explain; ML is future work |
-| 2026-10-03 | **Research evaluation = future work**; the app only logs data now | Deadline is 04 Oct; working system first |
+| 2026-10-03 | **Research evaluation = future work**; the app only logs data now | Short deadline (original target 04 Oct); working system first |
 | 2026-10-03 | Every feature has a **fallback/demo mode** | A blocker should simplify a feature, never stop the whole system |
 | 2026-10-03 | GSAP for UI polish only, done last | Functionality first; animations must not slow detection |
 | 2026-10-03 | **No git** in this project | User's instruction |
+| 2026-10-03 | Laptop runs on **plain HTTP** (`npm run dev`); phone uses **HTTPS** (`npm run dev:phone`) | The self-signed certificate caused a "connection is not private" warning; localhost doesn't need HTTPS for the camera, and only the phone does |
+| 2026-10-03 | Tailwind **v4** with the `@tailwindcss/vite` plugin (no config file) | The current version that Vite installs; simpler setup |
 | 2026-10-04 | Risk score = **maximum points per factor** (drowsy 60, phone 50, overspeed 50, distraction 40, yawn 20; sum capped at 100) instead of the plan's normalised weights | With normalised weights, a single serious hazard (eyes closed 2 s) only scored 30 = MEDIUM; with points it reaches HIGH by itself and combinations reach CRITICAL naturally. The order of importance is unchanged. |
 | 2026-10-04 | **Prepared for Vercel deployment** (vercel.json for page links, root .gitignore excluding the 1 GB `tools/` folder, Node version in package.json, READMEs). The user uploads to GitHub and deploys themselves. | Share a live HTTPS link of the progress so far; HTTPS also removes the certificate warning on phones |
 | 2026-10-04 | **No "eyes on the road" or phone voice warning when the vehicle is stopped** (known speed < 5 km/h, e.g. a red light); drowsy/overspeed/critical warnings still speak; unknown speed counts as moving | User decision; matches the original plan; avoids nagging the driver while parked |
 | 2026-10-04 | Mild-fatigue trigger written as **"2 yawns in 10 min"** (`MILD_FATIGUE_YAWNS_PER_10MIN: 2`) instead of a severity fraction 0.67 | The test showed 2 ÷ 3 = 0.6667 < 0.67, so the rounded fraction never triggered; a plain count is clearer |
 | 2026-10-04 | YOLO export done in a **separate Python venv** (`tools/yolo-venv`) | Keeps the global Python (and the minor project's setup) untouched; the venv is only needed once |
-| 2026-10-03 | Laptop runs on **plain HTTP** (`npm run dev`); phone uses **HTTPS** (`npm run dev:phone`) | The self-signed certificate caused a "connection is not private" warning; localhost doesn't need HTTPS for the camera, and only the phone does |
-| 2026-10-03 | Tailwind **v4** with the `@tailwindcss/vite` plugin (no config file) | The current version that Vite installs; simpler setup |
+| 2026-10-06 | **PERCLOS only reported after 30 s of eye data** (`PERCLOS_MIN_SECONDS`) — bug fix | At the start, a few seconds of data made one long blink look like 15 %+ PERCLOS → false fatigue warnings and false high risk (found by the Phase 5 trip test) |
+| 2026-10-06 | Trip logger records **1 sample per second** (plan said ~5/s); events keep exact times | localStorage holds ~5 MB: 5/s ≈ 4–5 MB per hour (would not fit), 1/s ≈ 0.9 MB per hour |
+| 2026-10-06 | **Safety score = 100 − average risk score − event penalties** (eye-closure 8, phone 8, drowsiness 6, overspeed 5, distraction 4, yawn 2), clamped 0–100 — instead of "events per hour" | Events per hour explode on short trips (1 event in 3 min = 20/h → score 0) |
+| 2026-10-06 | **The user manages git / GitHub / Vercel**; Claude never commits or pushes (read-only `git status` only) | User's instruction; the user set up the repository themselves |
+| 2026-10-06 | Phase 6 order: **small fixes → GSAP → testing → docs** | Functionality first; polish only after the fixes |
+| 2026-10-06 | **Phone layout:** warning, risk ring and status right below the camera; page title hidden on phones | The driver had to scroll to see the risk ring |
+| 2026-10-06 | **oxlint ignores `public/` and `dist/`** | They hold vendored MediaPipe / ONNX files and build output, not our code |
+| 2026-10-06 | **Report and History pages lazy-loaded** (React `lazy` + `Suspense`) | Recharts is only needed there; the main file got 41 % smaller, so Home and Live open faster |
+| 2026-10-06 | A small **build-only Vite plugin drops the unused ONNX Runtime `.wasm`** copy | The app always loads its own copy from `public/models/ort/`; the build went from 65 to 51 MB |
+| 2026-10-06 | **Animations run only on changes** (level change, new warning, page opening) and **respect "reduce motion"** | Animations must never slow detection; some users ask for less motion |
+| 2026-10-06 | **"Driver's seat" setting (Right / Left / Auto)** decides which face is the driver when several are visible; default Auto = largest face (old behaviour). Named by **seat** (not "left/right driving") because road side and seat side are opposite | User request; brings back the minor project's LEFT/RIGHT choice. Mirrored screen → seat side = screen side; MediaPipe's raw x is the opposite |
+| 2026-10-06 | **`MAX_FACES` 2 → 3** | User decision: with 3 people in view, searching only 2 faces could miss the driver; small speed cost |
+| 2026-10-06 | **Light "paper and ink" theme** replaces the dark theme; colours are named once as Tailwind `@theme` tokens in `index.css`; no new library or web font. Report/History layout unchanged; Home and Live re-laid out for laptops | User request: a light, modern look that doesn't look like a typical AI template; better use of laptop width |
+| 2026-10-07 | **No page fade on the Live and Report pages** (Home, History, Settings keep it) | User decision: the fade made these pages feel slower to open |
+| 2026-10-07 | A **score ring replaces the shield icon** next to the safety score (Report layout unchanged) | User decision: the plan's ring around the score would have changed the Report layout |
+| 2026-10-07 | The **Live entrance pause during model start-up is left as is** | The pause is MediaPipe blocking the page ~0.3 s while it starts, not the animation; the user chose not to change it |
+| 2026-10-07 | **Keep screen on** (Wake Lock, `wakeLock.ts`), on by default, only while the Live page is open | A phone on the dashboard must not go to sleep during monitoring; browser API, no package |
+| 2026-10-07 | Settings: **Your data** card (export all / delete all trips) + **quick speed buttons** 40 / 60 / 80 / 100 | User request: useful features and balanced Settings columns |
 
 ---
 
@@ -392,10 +457,13 @@ The full 10-step demo works from start to finish on both the laptop and the phon
 - An ML-based risk prediction model and personalised models.
 - Automatic road speed-limit detection from maps.
 - Performance optimisations (Web Workers, WebGPU).
+- Move MediaPipe / YOLO to a Web Worker (model start-up blocks the page ~0.3 s).
+- Installable offline app (PWA / service worker).
+- Test on iPhone / Safari.
 - A cloud backend for fleet owners, and a large real-world user study.
 
 ---
 
 ## 7. Next chat should start with:
 
-> **"Read CLAUDE.md, docs/progress.md and docs/CLAUDE.md. Phases 1–4 are complete and tested. Wait for the user to say when to start Phase 5 (trip logging, report, history) — do not plan or start it before that."**
+> **"Read CLAUDE.md, docs/progress.md and docs/CLAUDE.md (Phase 6 section). Phases 0–5 are done and tested. Phase 6: tasks 6.1–6.11 are done (incl. the user-added 6.1b / 6.1c / 6.10b); remaining: the user's real-camera demo run (checklist in progress.md, Phase 6) and fixing any bugs it finds. Before pushing, the user must add and commit all new files (several are untracked). Never commit or push to git."**

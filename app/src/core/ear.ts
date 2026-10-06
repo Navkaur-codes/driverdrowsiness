@@ -79,8 +79,11 @@ export function createEyeMonitor() {
   }
 
   // PERCLOS = closed samples / all samples in the window x 100
+  // (0 until there are at least PERCLOS_MIN_SECONDS of data, so it is not misleading at the start)
   function perclosPercent(): number {
     if (samples.length === 0) return 0
+    const coveredSeconds = (samples[samples.length - 1].time - samples[0].time) / 1000
+    if (coveredSeconds < CONFIG.PERCLOS_MIN_SECONDS) return 0
     const closedCount = samples.filter((s) => s.closed).length
     return (closedCount / samples.length) * 100
   }

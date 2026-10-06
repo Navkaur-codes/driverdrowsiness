@@ -1,7 +1,8 @@
 // Face tracking with MediaPipe FaceLandmarker (web version of the Face Mesh used in the minor project).
-// It finds 478 face points per face. We keep only the driver's face (the largest one).
+// It finds 478 face points per face. We keep only the driver's face (chosen by seat side or by size).
 import { FaceLandmarker, FilesetResolver, type NormalizedLandmark } from '@mediapipe/tasks-vision'
 import { CONFIG } from './config'
+import type { DriverSeat } from './settings'
 
 // Model files are served from our own app (public/models) so it works offline.
 const LOCAL_WASM = '/models/wasm'
@@ -53,22 +54,39 @@ function faceArea(landmarks: NormalizedLandmark[]): number {
   return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys))
 }
 
+// Which of the detected faces is the driver?
+// - 'auto': the LARGEST face = closest to the camera.
+// - 'left' / 'right': the driver's seat, like the minor project's LEFT/RIGHT choice (it used the nose x position).
+//   The screen shows the camera MIRRORED (like a selfie), so the driver's seat side is the side of the screen
+//   their face is on. MediaPipe gets the un-mirrored frame, so a face on the RIGHT of the screen has the
+//   SMALLEST x, and a face on the LEFT of the screen has the LARGEST x.
+export function pickDriverIndex(faces: NormalizedLandmark[][], seat: DriverSeat): number {
+  const NOSE = 1 // same nose point as the minor project
+  let best = 0
+  for (let i = 1; i < faces.length; i++) {
+    const better =
+      seat === 'right'
+        ? faces[i][NOSE].x < faces[best][NOSE].x
+        : seat === 'left'
+          ? faces[i][NOSE].x > faces[best][NOSE].x
+          : faceArea(faces[i]) > faceArea(faces[best])
+    if (better) best = i
+  }
+  return best
+}
+
 // Run detection on the current video frame and return only the driver's face (or null).
-// The driver is the LARGEST face = closest to the camera.
-// (The minor project instead asked the user for LEFT/RIGHT in the console.)
 export function detectDriverFace(
   tracker: FaceLandmarker,
   video: HTMLVideoElement,
   timestampMs: number,
+  seat: DriverSeat,
 ): DriverFace | null {
   const result = tracker.detectForVideo(video, timestampMs)
   const faces = result.faceLandmarks
   if (faces.length === 0) return null
 
-  let driverIndex = 0
-  for (let i = 1; i < faces.length; i++) {
-    if (faceArea(faces[i]) > faceArea(faces[driverIndex])) driverIndex = i
-  }
+  const driverIndex = pickDriverIndex(faces, seat)
 
   return {
     landmarks: faces[driverIndex],

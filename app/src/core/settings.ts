@@ -2,11 +2,17 @@
 import { CONFIG } from './config'
 import type { SpeedSource } from './signals'
 
+// Which face is followed when more than one face is visible (e.g. a passenger next to the driver).
+// 'left' / 'right' = the driver's seat; 'auto' = the largest face (closest to the camera).
+export type DriverSeat = 'auto' | 'left' | 'right'
+
 export type Settings = {
   speedLimitKmh: number
   speedSource: SpeedSource // 'gps' = phone GPS, 'simulation' = speed slider (laptop / indoor demo)
   demoMode: boolean // shows the "Simulate phone" switch on the Live page
   voiceEnabled: boolean // spoken warnings; off = tone + on-screen text only
+  driverSeat: DriverSeat
+  keepScreenOn: boolean // stop the phone screen from sleeping while the Live page is open
 }
 
 const STORAGE_KEY = 'drivesafe-settings'
@@ -24,6 +30,8 @@ export function defaultSettings(): Settings {
     speedSource: isTouchDevice() ? 'gps' : 'simulation',
     demoMode: false,
     voiceEnabled: true,
+    driverSeat: 'auto', // same behaviour as before the setting existed
+    keepScreenOn: true,
   }
 }
 
@@ -38,6 +46,8 @@ export function loadSettings(): Settings {
       speedSource: saved.speedSource === 'gps' || saved.speedSource === 'simulation' ? saved.speedSource : defaults.speedSource,
       demoMode: typeof saved.demoMode === 'boolean' ? saved.demoMode : defaults.demoMode,
       voiceEnabled: typeof saved.voiceEnabled === 'boolean' ? saved.voiceEnabled : defaults.voiceEnabled,
+      driverSeat: ['auto', 'left', 'right'].includes(saved.driverSeat) ? saved.driverSeat : defaults.driverSeat,
+      keepScreenOn: typeof saved.keepScreenOn === 'boolean' ? saved.keepScreenOn : defaults.keepScreenOn,
     }
   } catch {
     return defaults // storage blocked (e.g. private mode) or broken data

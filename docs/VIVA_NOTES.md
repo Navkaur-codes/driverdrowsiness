@@ -1,463 +1,690 @@
 # DriveSafe AI — Viva Notes
 
-> Plain-language explanations and likely examiner questions, one section per phase.
-> Updated whenever something is built. Items marked *(planned)* are not implemented yet; only describe as working what is actually working.
+> Plain-language explanations and likely examiner questions.
+> Covers **Phases 1–6**. Still open: the user's real-camera demo run on laptop and phone (Task 6.9).
+> Rule for these notes: only describe as working what is actually working.
+> Last updated: 2026-10-07.
 
 ---
 
-## Project Overview (the 1-minute pitch)
+## Contents
+- **Part A** — The project at a glance (pitch, problem, objectives, minor → major, architecture, tech stack)
+- **Part B** — Phase by phase (1–5)
+- **Part C** — Deployment
+- **Part D** — How everything was tested
+- **Part E** — Bugs found and fixed
+- **Part F** — Design decisions and changes from the plan
+- **Part G** — Limitations and future work
+- **Part H** — Quick-fire examiner questions
+- **Phase 6** — Polish, performance, testing and docs (after Part H)
 
-"My minor project detected drowsiness with a webcam. It used MediaPipe face landmarks and the Eye Aspect Ratio, and beeped if the eyes stayed closed for 15 frames.
+---
 
-My major project, **DriveSafe AI**, extends this into a **multimodal driver safety monitoring system** that runs in a browser on a phone or a laptop. It:
-- detects drowsiness (eye closure, PERCLOS, yawning);
-- detects distraction (head direction);
-- detects a mobile phone using a pretrained YOLO model, combined with where the driver is looking;
-- checks overspeeding using GPS.
+# Part A — The project at a glance
 
-All of these feed a transparent, rule-based **risk engine** that outputs LOW, MEDIUM, HIGH or CRITICAL. The app then gives **adaptive voice warnings** matched to the problem. After a trip it shows a safety report, and all data can be exported for future research."
+## A1. The 1-minute pitch
+"My minor project detected drowsiness with a webcam. It used MediaPipe face landmarks and the Eye Aspect Ratio, and beeped when the eyes stayed closed for 15 frames.
+
+My major project, **DriveSafe AI**, extends this into a **multimodal driver safety monitoring system** that runs in the browser of a **phone or laptop**. It:
+- detects **drowsiness**: long eye closure, PERCLOS, yawning;
+- detects **distraction**: where the head is pointing;
+- detects a **mobile phone** with a pretrained **YOLO** model, combined with where the driver is looking;
+- checks **overspeeding** with **GPS**.
+
+All of these feed a transparent, rule-based **risk engine** that gives one risk score and a level: LOW, MEDIUM, HIGH or CRITICAL. The app then speaks **adaptive voice warnings** that fit the problem. Each trip is recorded and summarised in a **Trip Report** with a **safety score**, saved in History, and can be exported as CSV/JSON for future research. Everything runs on the device; no video is uploaded."
 
 **Positioning statement:** *"A multimodal driver safety monitoring system that combines facial landmark-based fatigue and attention analysis, pretrained object detection for phone detection, GPS-based speed monitoring, multimodal risk assessment, and adaptive voice warnings."*
 
-**What is new compared to the minor project?**
-- More signals: mouth (yawning), head direction, phone, speed.
-- A combined risk decision instead of a single rule.
-- Adaptive voice warnings instead of a fixed beep.
-- A trip report with data export.
-- Runs on phones.
+## A2. Problem and motivation
+- Drowsiness, looking away from the road, phone use and speeding are major causes of road accidents. Taking the eyes off the road for more than about 2 seconds sharply increases crash risk.
+- My minor project only watched **one signal** (eyes) with **one fixed rule** and a **fixed beep**. It could not see a distracted driver, a phone or overspeeding, and the constant beep is easy to ignore.
+- Most drivers already carry a **smartphone** with a camera and GPS, so a phone app can do this **without extra hardware**.
 
-**What is NOT claimed:** the individual techniques (EAR, MAR, YOLO, head pose) are not new. The contribution is integrating them into one risk engine with adaptive warnings. Formal evaluation is future work.
+## A3. Objectives (all met in Phases 1–5)
+1. Re-implement the minor project's EAR logic in a modern app that runs on phones and laptops.
+2. Add more fatigue signals: PERCLOS, yawning (MAR), and personal calibration.
+3. Add attention monitoring: head direction and distraction events.
+4. Add phone detection with a pretrained YOLO, and GPS speed with overspeed detection.
+5. Combine everything into one explainable **risk level** with **adaptive voice warnings**.
+6. Record trips, show a **Trip Report** with a safety score, keep a **History**, and **export data** for research.
+
+## A4. What is new compared to the minor project?
+
+| Aspect | Minor project | Major project (DriveSafe AI) |
+|---|---|---|
+| Platform | Python script on a Windows laptop | Web app on phone **and** laptop (browser) |
+| Face points | MediaPipe Face Mesh | MediaPipe Face Landmarker (same 478-point numbering) |
+| Tiredness | EAR, fixed 0.3, 15 frames | EAR with **time** (1.5 s), **PERCLOS**, **yawning (MAR)**, **personal calibration** |
+| Attention | — | Head direction → looking away (≥ 2 s) + attention score |
+| Phone | — | Pretrained **YOLO** finds the phone + head direction + time rule |
+| Speed | — | **GPS** speed vs user limit → overspeed (+ demo slider) |
+| Decision | One rule | **Multimodal risk engine** (score 0–100, 4 levels, main reason) |
+| Warning | Same beep every time | **Adaptive voice warnings** (type, severity, repetition, cooldown) |
+| Output | OpenCV window | Dashboard, **Trip Report**, **History**, **CSV/JSON export** |
+
+**What is NOT claimed:** the individual techniques (EAR, MAR, PERCLOS, YOLO, head pose) are not new. The contribution is **integrating** them into one transparent risk engine with adaptive warnings and trip analytics, running fully on a phone. Formal accuracy evaluation is **future work**.
+
+## A5. Architecture
+
+```
+                  CAMERA (front)                         GPS / speed slider
+                        │                                        │
+        ┌───────────────┴────────────────┐                       │
+   MediaPipe Face Landmarker       YOLO11n (ONNX)                │
+   (every frame)                   (~4 times / s)                │
+        │                                │                       │
+  EAR · MAR · head angles          "cell phone" box        speed vs limit
+        │                                │                       │
+  eyes / yawn / attention ──────► phone-use rule            overspeed
+        │                    (phone + looking away + 1.5 s)      │
+        └───────────────┬────────────────┴───────────────────────┘
+                        ▼
+              DriverSignals  (shared "notice board")
+                        │
+          ┌─────────────┼──────────────┬───────────────┐
+          ▼             ▼              ▼               ▼
+     Risk engine   Voice warnings   Live screen   Trip logger
+   (score + level)                                     │
+                                                       ▼
+                                   Trip Report · History · CSV/JSON
+```
+
+**One frame, step by step:**
+1. **Face:** detect the face → EAR, MAR, head angles.
+2. **Calibration:** for 3 s after the face is first seen (and again at Start Trip / Recalibrate), learn the personal limits.
+3. **Detectors:** eyes (drowsy?), yawn, attention (looking away?).
+4. **Phone:** YOLO about 4 times per second → phone-use rule.
+5. **Speed:** GPS or slider → overspeed, distance.
+6. **Write** all results into `DriverSignals`.
+7. **Risk engine** → score, level, main reason.
+8. **Warnings** → maybe speak a message.
+9. **Trip logger** (if a trip is running) → record.
+10. **Screen** updates 10 times per second.
+
+**Why a shared `DriverSignals` object?** Every detector writes there, and the risk engine, warnings and logger only read from it. Modules are independent, so any detector can be swapped for a fallback or a demo value (e.g. the speed slider instead of GPS) without touching the rest.
+
+## A6. Tech stack (all free and open source)
+
+| Part | Technology | Why |
+|---|---|---|
+| App | **React + TypeScript + Vite** | Reusable components; types catch mistakes early; fast development server |
+| Styling | **Tailwind CSS** + lucide-react icons | Light "paper and ink" theme from colour tokens in `index.css`; mobile-first |
+| Animation | **GSAP** + `@gsap/react` | Polish only; respects reduce motion; no FPS loss (measured) |
+| Pages | **react-router-dom** | 5 pages without reloading |
+| Face analysis | **MediaPipe Tasks Vision (Face Landmarker)** | Same face-mesh points as the minor project; runs in the browser; gives the head matrix |
+| Phone detection | **YOLO11n** (Ultralytics, pretrained on COCO) → **ONNX** → **ONNX Runtime Web** | Small, fast, no training needed; runs in the browser |
+| Speed | Browser **Geolocation API** | Built-in GPS access |
+| Voice | **Web Speech API** + Web Audio tones | Built-in, no library |
+| Charts | **Recharts** | Simple React charts for the Trip Report |
+| Storage | Browser **localStorage** | No server or database; data stays on the device |
+| Hosting | **Vercel** (static site, HTTPS) | Free; HTTPS is required for camera and GPS on phones |
+
+All detection and risk thresholds, timings, points and penalties are in **`config.ts`**, with a comment for each, so the system is transparent and easy to tune. A few small UI/sanity constants (e.g. banner 6 s, speed-limit range 10–200, safety colour cut-offs 80/50) are named at the top of their own file.
 
 ---
 
-## Phase 1 — Foundation + Camera + EAR Baseline ✅ (built and tested)
+# Part B — Phase by phase
 
-**Explain Phase 1 in simple words:**
-"First I moved my minor project into a modern web app:
-- The browser opens the camera.
-- MediaPipe finds 478 points on the face.
-- From 6 points around each eye I calculate the Eye Aspect Ratio, with exactly the formula from my minor project.
-- If the eyes stay closed for 1.5 seconds, the app marks the driver as drowsy.
-- I also added PERCLOS, the percentage of time the eyes were closed in the last minute."
+## Phase 1 — Foundation + Camera + EAR baseline ✅
+
+**In simple words:** "I moved my minor project into a modern web app. The browser opens the camera, MediaPipe finds 478 points on the face, and from 6 points around each eye I calculate the EAR with exactly the formula from my minor project. Eyes closed for 1.5 s means drowsy. I also added PERCLOS."
 
 **Q: What is EAR?**
-EAR = (sum of the two vertical eye distances) / (2 × horizontal eye distance), using 6 eye landmarks: p1…p6.
-- Eye open → EAR stays roughly constant.
-- Eye closed → the vertical distances shrink, so EAR drops towards 0.
+EAR = (|p2 − p6| + |p3 − p5|) / (2 × |p1 − p4|), from 6 landmarks around each eye; the final value is the average of both eyes.
+- Eye open → EAR stays roughly constant. Eye closed → the vertical distances shrink, so EAR drops towards 0.
+- Because it is a **ratio**, it doesn't depend on how far the face is from the camera.
 
-Because it is a ratio, it doesn't depend on how far the face is from the camera.
-
-**Q: Why move from Python to a web app?**
-- In a car, drivers have phones, not laptops.
-- A web app runs on both with the same code and needs no installation.
-- Processing still happens on the device and no video is uploaded, which is good for privacy.
-
-**Q: Is it still MediaPipe?**
-Yes. The web version (MediaPipe Tasks – FaceLandmarker) uses the same face-mesh landmark numbering, so the same eye indices from the minor project work. It also gives head-orientation information, used in Phase 2.
+**Q: How did you make sure the new EAR is the same as the minor project?**
+I gave the same 478 points to the Python function from the minor project and to the new TypeScript function. Both gave **exactly the same EAR** (to 10 decimal places). The formula and the eye landmark numbers (left 362, 385, 387, 263, 373, 380; right 33, 160, 158, 133, 153, 144) are unchanged.
 
 **Q: Why seconds instead of 15 frames?**
-Frame counting depends on device speed: 15 frames is 0.5 s at 30 FPS but 1.5 s at 10 FPS. Measuring time makes detection consistent on every device.
+Frame counting depends on device speed: 15 frames is 0.5 s at 30 FPS but 1.5 s at 10 FPS. Measuring **time** gives the same behaviour on every phone.
 
-**Q: How did you make sure the new EAR code is the same as the minor project?** *(Task 1.8)*
-I gave the same 478 points to the Python function from the minor project and to the new TypeScript function, and both produced exactly the same EAR values (to 10 decimal places). The formula and the eye landmark numbers are unchanged.
-
-**Q: How does the drowsiness logic work step by step?** *(Task 1.8)*
-1. Each frame: compute the average EAR of both eyes.
-2. If EAR < threshold, the eye is **closed**; the app remembers *when* it closed.
-3. If it stays closed for **≥ 1.5 seconds**, the state is **drowsy**, and this counts as **one** drowsiness event, however long it lasts.
-4. When the eyes open, the timer resets.
-5. In parallel, every frame is recorded as open or closed, and **PERCLOS** = closed frames ÷ all frames in the last 60 seconds × 100.
-6. If no face is visible, the closure timer resets (same as the minor project).
-
-**Q: What does the Live Monitoring screen show?** *(built in Task 1.9)*
-- The camera with the **face points drawn on top**. The 12 eye points used for EAR are bigger: **green** when the eyes are open, **red** when closed.
-- A big **status label**: No face / Awake / Eyes closed / DROWSY!
-- **Live tiles:** EAR, how long the eyes have been closed, PERCLOS, number of drowsy events, FPS, and the model status.
-- While drowsy, a **beep** repeats. This is the same idea as the minor project's alarm and is only a placeholder; Phase 4 replaces it with voice warnings.
-
-**Q: How does the screen stay fast if detection runs every frame?**
-- Detection and drawing the points happen every frame **directly on a canvas**, without React.
-- The numbers on screen (React) refresh only **10 times per second**, which is enough for people to read and avoids slowing down the phone.
-
-**Q: How was it tested?**
-- With simulated eye data at 30 FPS and 10 FPS: closing for 2 s gives "drowsy" at both speeds, closing for 1 s doesn't, two long closures give 2 events, and 15 s closed in a minute gives PERCLOS = 25 %.
-- Live testing with a real face comes next.
+**Q: How does the drowsiness logic work step by step?**
+1. Each frame: average EAR of both eyes.
+2. EAR below the limit → eye **closed**; the app remembers *when* it closed.
+3. Closed **≥ 1.5 s** → **drowsy**, counted as **one** eye-closure event however long it lasts.
+4. Eyes open → timer resets. No face → timer resets (same as the minor project).
+5. In parallel, **PERCLOS** = % of the last 60 s the eyes were closed. It is shown only after 30 s of data exist (see Part E).
 
 **Q: What is PERCLOS and why add it?**
-PERcentage of eye CLOSure over a time window (here 60 s). It is a widely used fatigue measure in driver-monitoring research. It catches slow, frequent eye closing that a single long-closure check can miss.
+PERcentage of eye CLOSure over a time window (60 s). It is a widely used fatigue measure in driver-monitoring research, and it catches slow, frequent eye closing that the single long-closure check can miss.
 
-**Q: How do you choose the driver when two people are visible?**
-The app picks the largest face, because the driver is usually closest to the camera. The minor project asked LEFT/RIGHT in the console; this is automatic, and a left/right option stays in settings.
+**Q: Why a web app instead of Python?**
+- In a car, drivers have phones, not laptops.
+- A web app runs on both with the same code and needs no installation or app store.
+- Processing still happens on the device, which is good for privacy.
 
-**Q: What tools did you use to build the app, and why?** *(set up in Task 1.2)*
-- **React:** builds the UI from reusable components (camera view, metric tiles, pages).
-- **TypeScript:** JavaScript with types, which catches mistakes (e.g. passing a wrong value to the EAR function) before running.
-- **Vite:** the development server and build tool. It starts in under a second and reloads instantly when code changes.
-- **Tailwind CSS:** styles written as small classes directly in the components, which makes a modern dark dashboard quick to build.
-- **react-router-dom:** moves between the 5 pages without reloading.
-- **lucide-react:** a free icon set.
+**Q: How does the app open the camera?**
+- The browser's `getUserMedia`, the equivalent of `cv2.VideoCapture(0)`, asks for the **front camera** at 640×480: enough for face landmarks and fast on phones.
+- Fallback: if that fails, it tries any camera.
+- The video is **mirrored** like a selfie (as `cv2.flip`).
+- If permission is denied, a clear message and **Try again** button appear.
+- The camera stops when leaving the page.
 
-All of these are free and open source.
+**Q: How does face detection work?**
+- **Model:** MediaPipe **Face Landmarker**, 478 points per face.
+- **Offline:** the model (3.7 MB) and its runtime are **stored inside the app**.
+- **Fallbacks:** GPU → CPU → online copy.
+- **Driver:** it looks for up to 3 faces; the **Driver's seat** setting (Right / Left / Auto, default Auto = largest face) chooses the driver (`pickDriverIndex` in `faceTracker.ts`; see 6.1c).
+- **Head data:** it also returns a 4×4 **head matrix**, used for head direction.
 
-**Q: How is the app designed for phones and laptops?** *(built in Task 1.3)*
-- It is **mobile-first and responsive**: the same pages adapt to the screen width.
-- On a phone the menu is a **bottom tab bar**, easy to reach with the thumb, like normal phone apps. On a laptop it becomes a **top navigation bar**.
-- The app has 5 pages: Home, Live Monitoring, Trip Report, History, Settings.
-- Navigation uses react-router, so switching pages doesn't reload the app or stop the camera logic.
+**Q: How does the screen stay fast?**
+Detection and drawing the face points happen every frame directly on a **canvas**; the numbers on screen (React) update only **10 times per second**.
 
-**Q: How does the app open the camera?** *(built in Task 1.4)*
-- It uses the browser's `getUserMedia` API, which is the browser version of `cv2.VideoCapture(0)` in the minor project.
-- It asks for the **front camera** (`facingMode: 'user'`) at 640×480. That resolution is enough for face landmarks and keeps processing fast on phones.
-- **Fallback:** if that request fails, it tries again with any available camera.
-- The video is **mirrored** like a selfie, the same as `cv2.flip(frame, 1)` in the minor project, so moving left on screen feels natural.
-- If permission is denied or the camera is busy, the app shows a clear message and a **Try again** button instead of crashing.
-- When the user leaves the page, the camera is stopped (the light turns off). This saves battery and respects privacy.
-
-**Q: How does face detection work in the app?** *(built in Task 1.7)*
-- **What:** MediaPipe **FaceLandmarker**, the web version of the Face Mesh used in the minor project. It finds **478 points** on each face (eyes, lips, nose, face outline, irises).
-- **Offline:** the model file (`face_landmarker.task`, 3.7 MB) and its runtime are **stored inside the app**, so it works without internet.
-- **Fallback:** if the GPU is not available it uses the CPU. If the local files fail, it loads them from the official online source.
-- **Per frame:** the app gives each new camera frame to the model in "video" mode, which uses information from previous frames to track faster and more smoothly.
-- **Driver selection:** the model looks for up to 2 faces, and the app picks the **largest** one, because the driver is closest to the camera.
-- **Head pose data:** the model also returns a **4×4 transformation matrix** for the head, which is used in Phase 2 for head direction.
-
-**Q: What is FPS and why show it?**
-Frames Per Second = how many camera frames the app analyses each second. It shows whether the device is fast enough. Our timings use seconds, not frames, so detection stays correct even when FPS is low.
-
-**Q: Where are the thresholds defined? Why not write them directly in the code?** *(Task 1.5)*
-- All numbers (EAR threshold, closure time, PERCLOS window, etc.) live in **one file, `config.ts`**, each with a comment explaining it.
-- This makes the system **transparent and easy to tune**: to change behaviour you change one value instead of searching through the code.
-- It also prepares for future research, where these values will be tuned experimentally.
-
-**Q: How do the different modules communicate?** *(Task 1.6)*
-- Through one shared object called **`DriverSignals`**, like a notice board.
-- Each detector (eyes, mouth, head, phone, speed) writes its results there.
-- The risk engine, voice warnings and trip logger only **read** from it.
-- **Benefit:** modules are independent. A detector can be replaced by a simpler fallback or a demo value (e.g. a speed slider instead of GPS) without changing anything else.
-
-**Q: Why HTTPS during development, and why does the browser say "Your connection is not private"?**
-- Browsers only allow camera and GPS on **secure pages**: HTTPS, or `localhost`.
-- On the laptop we open `http://localhost`, which already counts as secure, so there is no warning.
-- The phone connects over the laptop's Wi-Fi IP, so it needs HTTPS. In development we use a **self-signed certificate** (made on our own laptop, not by a trusted authority), so Chrome warns once and we tap "Proceed".
-- After deployment (e.g. Vercel), the site gets a real trusted certificate and the warning disappears.
-
-**Limitations (be honest):**
-- A fixed EAR threshold doesn't suit every eye shape; personal calibration is added in Phase 2.
-- Low light and sunglasses reduce landmark accuracy.
+**Q: Why HTTPS, and why "Your connection is not private" during development?**
+Browsers allow camera and GPS only on secure pages (HTTPS or `localhost`). For phone testing over Wi-Fi we used a **self-signed** certificate, so Chrome warned once. On Vercel the site has a real certificate, so there is no warning.
 
 ---
 
-## Phase 2 — MAR/Yawning + Head Pose/Attention ✅ (built and tested)
+## Phase 2 — Yawning + head direction + calibration ✅
 
-**Explain Phase 2 in simple words:**
-"Phase 2 adds two new checks using the same MediaPipe face points: **yawning**, using the mouth (MAR), and **where the driver is looking**, using the head angle. It also adds a short calibration at the start, so the limits fit each driver."
+**In simple words:** "Using the same face points, I added **yawning** (mouth, MAR) and **where the driver is looking** (head angle), plus a 3-second **personal calibration**."
 
-**Q: What new settings did you add, and why those values?** *(Task 2.1)*
-- **Yawn:** mouth open with MAR above 0.6 for at least **1.5 s**. The time limit means talking or a quick mouth movement does not count as a yawn.
-- **Calibration:** 3 seconds at the start. The personal EAR limit = **75 %** of the driver's normal open-eye EAR, because people with naturally narrow eyes would otherwise be flagged as "closed" with a fixed 0.3.
-- **Looking away:** head turned more than **25°** left/right, or tilted more than **20°** down/up, from the driver's normal road position.
-- **Distraction:** looking away for **2 seconds or more** counts as one event. Taking the eyes off the road for more than about 2 s is known to greatly increase crash risk, while normal mirror checks are shorter.
-- All of these live in `config.ts`, so they can be tuned later with experiments (future work).
+**Q: What is MAR and how is a yawn detected?**
+- MAR = (sum of 3 inner-lip vertical distances) / (3 × inner mouth width); points 13–14, 81–178, 311–402 and 78–308.
+- **Yawn** = MAR above the limit **continuously for ≥ 1.5 s**, counted once. Talking or a quick "O" doesn't count.
+- Recorded: total yawns, last yawn length, **yawns in the last 10 minutes**.
 
-**Q: What is MAR and how is a yawn detected?** *(Task 2.3)*
-- **MAR (Mouth Aspect Ratio)** = (sum of 3 vertical inner-lip distances) / (3 × distance between the inner mouth corners).
-  - Points used: 13–14 (middle), 81–178 (left), 311–402 (right) for height; 78–308 for width.
-- Mouth closed → MAR ≈ 0. Mouth wide open → MAR is high. Being a ratio, it doesn't depend on the distance to the camera, just like EAR.
-- **Yawn rule:** MAR above the threshold **continuously for ≥ 1.5 s**, counted **once** per yawn.
-- **Recorded:** total yawns, how long the last yawn lasted, and **yawns in the last 10 minutes**. Frequent yawning is an early sign of tiredness.
-- **Why the time rule?** Talking, eating or a short "O" shape opens the mouth only briefly, so they don't count as yawns.
-- **How it was tested:** simulated mouth data. Open 1 s gives no yawn; open 2 s gives 1 yawn of about 2 s, at both 30 and 10 FPS. Old yawns drop out of the 10-minute count.
+**Q: How do you find where the head is pointing?**
+- From MediaPipe's 4×4 head matrix: **yaw** (left/right), **pitch** (up/down), **roll** (tilt) = atan2 / asin formulas on the rotation part.
+- **Backup** if the matrix is missing: the nose position between the cheeks and between forehead and chin.
+- **Relative angles:** measured from the driver's own "road" position recorded during calibration. The phone may be mounted to the side, so "looking at the road" isn't 0° for the camera.
+- **Tested** by building rotation matrices for known angles and getting exactly those angles back.
 
-**Q: How do you find where the head is pointing?** *(Task 2.4)*
-- MediaPipe gives a **4×4 transformation matrix** for the face: how the face is rotated and positioned in 3D compared with a straight-ahead face.
-- From the rotation part of that matrix we compute three angles in degrees:
-  - **Yaw:** turning the head left/right (saying "no").
-  - **Pitch:** nodding up/down (saying "yes").
-  - **Roll:** tilting the head towards a shoulder.
-- These are standard rotation-matrix formulas: pitch = atan2(r21, r22), yaw = asin(−r20), roll = atan2(r10, r00).
-- **Backup method:** if the matrix is missing, estimate the angles from where the **nose tip** sits between the cheeks (left/right) and between the forehead and chin (up/down).
-- **Relative angles:** the angles are measured **relative to the driver's own "looking at the road" position**, recorded during calibration. This matters because the phone is often mounted to the side, so "straight at the road" might be 15° on the raw scale.
-- **How it was tested:** we built rotation matrices for known angles (e.g. 30° left, 25° down, mixed angles) and checked that the code gets exactly those angles back.
+**Q: How do you decide the driver is distracted?**
+1. Classify the direction: head down > 20° → **Down** (checked first, because it's the phone posture); turned > 25° → **Left/Right**; up > 20° → **Up**; no face → **Away**; otherwise **Road**.
+2. Not on the road **continuously ≥ 2 s** → **one distraction event**. Mirror checks (< 2 s) are normal and not counted.
+3. The **longest glance** is remembered.
+4. **Attention score** = time looking at the road ÷ total time.
 
-**Q: Did you face any bugs? How did you fix them?** *(example: left/right was reversed)*
-- **Bug:** during testing, turning the head to the **right** showed **"Left"**.
-- **Cause:** MediaPipe measures the head direction in the **camera's own image**, which is **not mirrored**; we only mirror the video on screen so it looks like a selfie. The camera faces the driver, so **the driver's right appears on the left side of the camera image**, and the angle came out with the opposite sign.
-- **Fix:** flip the sign of the left/right angle (yaw) in **one place**, the function that returns the head angles. Both the main method and the backup method go through it, and calibration stays correct because it uses the same function.
-- **Lesson:** always check coordinate directions with a real test, not only with simulated data.
+**Q: What is calibration and why is it needed?**
+- A fixed limit (0.3 in the minor project) doesn't suit everyone: people with narrow eyes would get false alarms.
+- For **3 seconds** the driver looks at the road. The app averages EAR, MAR and head angles:
+  - personal **eye limit** = 75 % of normal EAR;
+  - **mouth limit** = normal MAR + 0.3 (at least 0.4);
+  - the average head angles = **"road" position**.
+- **Fails safely:** too few face frames, or unrealistic values (eyes closed) → the fixed default limits are used.
+- It runs at the start and at every **Start Trip**, and the **Recalibrate** button repeats it.
 
-**Q: How do you decide if the driver is distracted?** *(Task 2.5)*
-1. Take the head angles **relative to the driver's normal road position**.
-2. Classify the direction:
-   - head down more than 20° → **Looking down** (checked first, because this is the typical phone posture);
-   - turned more than 25° right/left → **Looking right / left**;
-   - up more than 20° → **Looking up**;
-   - no face visible → **Away**;
-   - otherwise → **Focused**.
-3. If the driver is not focused **continuously for 2 seconds or more**, that is **one distraction event**. Quick mirror checks (< 2 s) are normal driving behaviour and are not counted.
-4. The app also remembers the **longest glance away**.
-5. **Attention score** = time spent focused ÷ total time × 100. It is based on time, not frames, so it is fair on slow and fast phones.
+**Q: Why does the status label show only one state?**
+A driver must understand the screen in one glance, so it shows the **most serious** current problem: DROWSY! > PHONE! > DISTRACTED! > OVERSPEED! > No face > YAWNING > Eyes closed > Awake. The risk engine (Phase 4) combines all problems properly.
 
-**How it was tested:** simulated head angles.
-- A 1 s glance gives 0 events.
-- Looking left for 3 s gives 1 event, at both 30 and 10 FPS.
-- Three long glances give 3 events.
-- Looking at the road for 8 of 10 seconds gives a score of 80 %.
+---
 
-**Q: What is calibration and why is it needed?** *(Task 2.6)*
-- **Problem:** a fixed threshold (like 0.3 in the minor project) does not suit everyone. People with naturally narrow eyes have a low EAR even when awake, so they would get false "eyes closed" alarms. Also, the phone may be mounted to the side, so "looking at the road" is not 0° for the camera.
-- **Solution:** for the first **3 seconds**, the driver looks at the road normally. The app averages their EAR, MAR and head angles, then:
-  - personal **eye limit** = 75 % of their normal open-eye EAR;
-  - personal **mouth limit** = their normal MAR + 0.3, never below 0.4;
-  - their average head angles become the **"road" position**, and all later angles are measured from it.
-- **Safety checks / fallback:** if there were too few face frames, or the average EAR is unrealistic (e.g. eyes closed during calibration), calibration **fails safely**. The app then uses the fixed default limits, the same as the minor project.
-- It starts automatically when the face is first seen, and a **Recalibrate** button can repeat it (e.g. after changing seat position).
-- **Research angle:** comparing personalised vs fixed thresholds is a planned future experiment.
+## Phase 3 — Phone detection (YOLO) + GPS speed ✅
 
-**Q: What does the Live screen show after Phase 2?** *(Task 2.7)*
-- A **calibration banner** (Calibrating → Calibrated, showing the personal EAR and MAR limits) with a Recalibrate button.
-- A **status label** that shows the most serious current state: **DROWSY! > DISTRACTED! > YAWNING > Eyes closed > Awake** (or No face). Short glances do not change it.
-- **12 live tiles:**
-  - eyes: EAR, eyes-closed time, PERCLOS, drowsy events;
-  - mouth: MAR, yawns (with yawns in the last 10 min);
-  - head: yaw/pitch angles, where the driver is looking, distraction events (with the longest glance), attention score;
-  - system: FPS, model status.
+**In simple words:** "Two new senses. A **pretrained YOLO** model looks for a **phone object**, and a rule combines it with **where the driver is looking** and **time** to decide on a possible phone use. The phone's **GPS** measures speed and detects overspeeding."
 
-**Q: Why does the status show only one state at a time?**
-A driver should understand the screen with one quick glance. So the app shows the **most dangerous** current problem. Drowsiness is the most serious, then looking away, then yawning. Phase 4's risk engine will combine them properly into one risk level.
+**Q: What is YOLO, and why didn't you train it?**
+- **YOLO (You Only Look Once)** finds objects in one pass: boxes + class scores.
+- We use **YOLO11n** (nano) **pretrained on COCO** (80 everyday objects). **Class 67 = "cell phone"**, so **no training** was needed.
+- About 10 MB and fast enough to run **inside the browser**.
 
-**Q: What extra information does the app now keep about the driver?** *(Task 2.2)*
-The shared `DriverSignals` notice board now also holds:
-- calibration status and the thresholds in use;
-- mouth openness (MAR), whether the driver is yawning, the yawn count and how long the last yawn lasted;
-- head angles: yaw (left/right), pitch (up/down), roll (tilt);
-- attention state (focused / left / right / down / up / away), how long they have been looking away, the number of distraction events, the longest glance, and the attention score.
+**Q: How does YOLO run in the browser?**
+1. Converted once from PyTorch to **ONNX**: `yolo export model=yolo11n.pt format=onnx imgsz=320`. This was a one-time step in a separate Python environment; the app never needs Python.
+2. **320×320** input is about 4× less work than the default 640, fast enough for phones.
+3. **ONNX Runtime Web** (WebAssembly) runs it, with its files stored inside the app.
 
-## Phase 3 — YOLO Phone Detection + GPS Overspeed ✅ (built and tested)
+**Q: Walk us through checking one frame for a phone.**
+1. **Letterbox** the frame into 320×320 without stretching (grey padding).
+2. Convert the pixels to numbers `[1, 3, 320, 320]` (RGB, 0–1).
+3. Run YOLO → **2100 candidate boxes**, each with 4 box numbers + 80 class scores.
+4. Keep boxes whose **cell phone** score ≥ **0.4**.
+5. Undo the letterbox → box on the real frame.
+6. **NMS:** remove duplicate boxes (overlap of 45 % or more).
 
-**Explain Phase 3 in simple words:**
-"Phase 3 adds two new senses. First, a **pretrained YOLO** object detector looks for a **mobile phone** in the camera image. It only finds the phone; the app then combines it with **where the driver is looking** (from MediaPipe) and **time** to decide whether it is a possible phone-use event. Second, the phone's **GPS** measures speed and warns when it stays above the driver's speed limit."
+This runs about **4 times per second**, while face tracking runs every frame.
 
-**Q: What is YOLO and why did you use it?** *(Task 3.2)*
-- **YOLO (You Only Look Once)** is a fast object-detection model: in one pass over the image it outputs boxes and class scores for objects.
-- We use **YOLO11n** ("nano", the smallest version) **pretrained on the COCO dataset**, which already knows 80 everyday objects. **Class 67 is "cell phone"**, so **no training was needed**.
-- Small (about 10 MB) and fast enough to run **inside the browser**, on a phone or laptop, without a server.
+**Q: How do you know your YOLO code is correct?**
+I ran the **official Ultralytics Python code** and **my browser code** on the same sample photo. Both found the **same 3 people**, with boxes within **1 %**, and no false phone. One detection takes about **100 ms** on the laptop.
 
-**Q: How did you get YOLO to run in a browser?** *(Task 3.2)*
-1. Ultralytics provides YOLO in PyTorch format (`.pt`). We converted it once to **ONNX**, a standard model format many runtimes can execute, using the command `yolo export model=yolo11n.pt format=onnx imgsz=320`.
-2. **imgsz = 320** means images are resized to 320×320 before detection. That is smaller than the default 640, so it is about 4× less work and fast enough for phones.
-3. In the app, **ONNX Runtime Web** runs the model using WebAssembly. Its files are stored inside the app, so it also works offline.
-4. The conversion was done in a separate Python environment so it doesn't disturb other Python projects. It is a **one-time developer step**; the app never needs Python.
-
-**Q: What does the model output?**
-- Input: one image, 3 colour channels, 320×320.
-- Output: **2100 candidate boxes**. Each has 4 numbers for the box (centre x, centre y, width, height) and 80 scores, one per object class.
-- We keep only boxes where the "cell phone" score is high enough, then remove duplicate boxes for the same phone (Non-Maximum Suppression).
-
-**Q: Walk us through how one frame is checked for a phone.** *(Task 3.3)*
-1. **Letterbox:** shrink the camera frame to fit inside 320×320 **without stretching it**, filling the empty space with grey. Stretching would distort the shapes the model learned.
-2. **To numbers:** turn the pixels into three 320×320 grids (Red, Green, Blue) with values from 0 to 1. This is the format the model expects: `[1, 3, 320, 320]`.
-3. **Run YOLO:** the model returns 2100 candidate boxes, each with 80 class scores.
-4. **Keep phones:** keep only candidates whose **"cell phone" (class 67)** score is at least **0.4**.
-5. **Convert back:** undo the letterbox (remove the padding, undo the scaling) to get the box position on the real camera frame.
-6. **Remove duplicates (NMS):** several candidates often cover the same phone. Keep the most confident box and drop the others that overlap it by more than 45 %.
-
-To keep face tracking smooth, this runs about **4 times per second**, not on every frame.
-
-**Q: How do you know your YOLO code is correct?** *(Task 3.3)*
-- I ran the **official Ultralytics Python code** and **our browser code** on the same sample photo with the same settings.
-- Both found the **same 3 people**, with box positions within **1 %** of each other. The small confidence differences come from slightly different image-resizing methods.
-- On the same photo, our detector found **no phone**, which is correct.
-- One detection takes about **100 ms** on the laptop.
-
-**Q: Did you face problems running YOLO in the browser?** *(Task 3.3)*
-- **Problem 1:** the default ONNX Runtime package expects extra WebGPU runtime files. **Fix:** use its **WebAssembly-only** version, which is all we need.
-- **Problem 2:** the development server refused to load one of the runtime's helper files from the `public` folder. **Fix:** tell the runtime the path of only the `.wasm` file, so it uses the helper code already bundled inside the package.
-
-**Q: How exactly is a "possible phone use" event decided?** *(Task 3.4)*
-Three conditions must **all** be true **at the same time**:
-1. **Phone visible:** YOLO sees a cell phone (or the demo "Simulate phone" switch is on).
-2. **Driver looking away:** MediaPipe head direction is Down, Left, Right or Away (not Road, not Up).
-3. **Time:** both continue for **at least 1.5 seconds**.
-
-Then it counts as **one** event, and the app records how long it lasted.
+**Q: Does YOLO detect phone *use*?**
+**No.** YOLO only finds a phone **object**. **Possible phone use** = phone visible **AND** the driver looking down/left/right/away (MediaPipe) **AND** both lasting **≥ 1.5 s**.
 
 | Situation | Result |
 |---|---|
 | Phone on the dashboard, driver watching the road | Not phone use |
-| Driver looks down, but no phone visible | Not phone use (it is a distraction instead) |
-| Phone + looking down for only 1 s | Not phone use (too short) |
-| Phone + looking down for 2.5 s | **1 possible phone-use event** |
+| Looking down, no phone | Not phone use (it is a distraction) |
+| Phone + looking down 1 s | Not phone use (too short) |
+| Phone + looking down 2.5 s | **1 possible phone-use event** |
 
-**Q: Why combine two models instead of just YOLO?**
-- YOLO answers *"is there a phone?"*, MediaPipe answers *"where is the driver looking?"*, and time answers *"is it more than a glance?"*.
-- Each piece of evidence alone gives false alarms. Combining them is much more reliable, and every decision can be explained.
-- This is the **multimodal** idea of the project.
+Combining evidence (object + gaze direction + time) gives fewer false alarms than any one alone. This is the **multimodal** idea.
 
-**Q: What is "Simulate phone"?**
-A demo switch that pretends a phone is visible. It feeds the **same rule**, so the full chain (rule → risk → warning) can be demonstrated even if lighting is poor or YOLO is slow on a device.
+**Q: How does the app measure speed?**
+1. The **Geolocation API** gives GPS fixes. Fixes worse than **50 m** accuracy are ignored (indoors).
+2. Speed comes from the GPS (m/s × 3.6). If missing: distance between two fixes ÷ time, using the **haversine formula** (distance on the Earth's surface; check: 1° latitude = 111.19 km).
+3. **Smoothed:** average of the last 5 readings.
+4. **Overspeed** = above **limit + 5 km/h** for **≥ 3 s** → one event, with its duration.
+5. **Distance** = speed × time (tested: 60 km/h for 1 minute = 1.00 km). **Average speed** includes stops, like a car's trip computer.
+6. On a laptop (no GPS) or indoors, a **speed slider** gives the speed; the logic after that is identical.
 
-**Q: How does the app measure speed?** *(Task 3.5)*
-1. The browser's **Geolocation API** gives GPS fixes: latitude, longitude, accuracy, and usually speed.
-2. **Accuracy filter:** fixes worse than **50 m** (common indoors) are ignored, because they make the speed jump.
-3. **Speed:** the phone's GPS speed (m/s × 3.6 = km/h). If the phone doesn't give it, we calculate it: **distance between the last two fixes ÷ time**, using the **haversine formula** (the distance between two points on a sphere, the Earth).
-4. **Smoothing:** the speed shown is the **average of the last 5 readings**, so one bad reading doesn't trigger a false alarm.
-5. **Demo mode:** on a laptop (no real GPS) or indoors, a **slider** gives the speed instead. The overspeed logic after this point is exactly the same.
+**Q: What can the user change in Settings, and where is it stored?**
+- **Options:** speed limit (with quick buttons 40 / 60 / 80 / 100), speed source (GPS / Simulation), driver's seat (right / left / auto), demo mode (Simulate phone switch), voice warnings on/off, Test warnings, keep screen on, and "Your data" (export all / delete all trips). Two columns on a laptop. *(Seat, quick buttons, keep screen on and Your data were added in Phase 6.)*
+- **Storage:** the browser's **localStorage**, with no server. Broken or missing values fall back to safe defaults.
 
-**Q: When is it "overspeed"?**
-- Speed above **your limit + 5 km/h** (a small tolerance, because speedometers and GPS are not perfect), **continuously for 3 seconds** = **one overspeed event**.
-- The app records **how long** each overspeed period lasted and the **total overspeed time**.
-- A quick spike, e.g. one bad GPS reading or briefly overtaking, does not count.
+---
 
-**Q: How are distance and average speed calculated?**
-- **Distance** = speed × time, added up many times per second.
-- **Average speed** = distance ÷ trip time, **including stops**, the same way a car's trip computer does it.
-- **Max speed** = the highest speed seen.
-- **Tested:** 60 km/h for one minute gives exactly 1.00 km.
+## Phase 4 — Multimodal risk engine + adaptive voice warnings ✅
 
-**Q: What is the haversine formula?**
-It calculates the straight-line distance between two GPS points **on the curved surface of the Earth**:
-d = 2R · asin(√(sin²(Δlat/2) + cos(lat₁)·cos(lat₂)·sin²(Δlon/2))), with R = 6371 km.
-**Check:** 1° of latitude = 111.19 km, which is the known value.
+**In simple words:** "The brain of the system. It looks at everything at once (eyes, yawning, head, phone, speed) and gives **one risk score (0–100)** and a level. Instead of the minor project's same beep, it **speaks a warning that fits the problem**, without nagging."
 
-**Q: What can the user change in Settings?** *(Task 3.6)*
-- **Speed limit** (10–200 km/h, default 60). Overspeed means more than limit + 5 km/h for 3 s.
-- **Speed source:**
-  - **Phone GPS:** the real speed while driving.
-  - **Simulation:** a slider, used on a laptop (no GPS) or for indoor demos.
-  - Phones start on GPS and laptops on Simulation automatically.
-- **Demo mode:** shows a "Simulate phone" switch for presentations.
+**Q: How is the risk score calculated?**
+- Each problem gets a **severity 0–1**, e.g. eyes closed 1 s = 0.5, 2 s = 1.0.
+- Each problem has **maximum points** by danger:
 
-**Q: Where are settings stored? Is there a database?**
-- No server or database. Settings are saved in the browser's **localStorage** on the device, so they are remembered next time. This keeps the system simple, offline and private.
-- If saved data is missing or broken, each setting **falls back to its default**, so the app always starts safely.
+  | Problem | Max points | Why |
+  |---|---|---|
+  | Drowsy (eyes closed) | 60 | No control of the car at all |
+  | Phone use | 50 | Eyes, hands and mind off driving |
+  | Overspeed | 50 | Less reaction time, harder crashes |
+  | Looking away | 40 | Eyes off the road > 2 s greatly raises crash risk |
+  | Yawning | 20 | Early warning sign |
 
-**Q: How do face tracking (MediaPipe) and YOLO run together without slowing each other down?** *(Task 3.7)*
-- **MediaPipe** runs on **every** camera frame, because eyes and head change fast.
-- **YOLO** runs only about **4 times per second** (every 250 ms), and never twice at the same time. A phone doesn't appear and disappear within a fraction of a second, so the last result is reused in between.
-- Both models **load in parallel** when the page opens. If YOLO fails to load, the app shows "phone detection off" and **everything else keeps working**, including the Simulate-phone demo switch.
-- When the user leaves the page, the YOLO model is released to free memory.
+- **Score = Σ(points × severity)**, capped at 100. **LOW** < 25 ≤ **MEDIUM** < 50 ≤ **HIGH** < 75 ≤ **CRITICAL**.
 
-**Q: How did you test the full pipeline without a camera or a car?** *(Task 3.7)*
-- I replaced the camera, for the test only, with a **fake video**: an animated test pattern, so the whole loop runs.
-- **Speed slider at 80 km/h** with a 60 km/h limit → after 3 seconds, **OVERSPEED!** and 1 overspeed event. The distance matched: 80 km/h for about 6 s ≈ 0.13 km.
-- **Simulate phone ON** while no face was visible (counts as looking away) → after 1.5 s, **PHONE!** and 1 phone-use event.
-- Then real testing: a real phone in front of the camera, and real GPS on an Android phone.
+**Q: Why points, not percentage weights?**
+The original plan used weights adding up to 100 % (drowsy 30 %, …). Then **one serious danger alone could never be serious**: eyes closed 2 s = only 30 (MEDIUM). With points, one serious problem reaches **HIGH** and two reach **CRITICAL**, with the same order of importance and just as easy to explain. *(Approved change.)*
 
-**Q: What does the Live screen show after Phase 3?**
-Everything from Phases 1–2, plus:
-- an orange **phone box** on the video;
-- tiles for **Phone**, **Phone use**, **Speed vs limit**, **Overspeed** and **Distance** (with average/max speed);
-- a **Demo controls** panel (speed slider, Simulate phone);
-- new statuses **PHONE!** and **OVERSPEED!**.
+**Q: What makes it multimodal and context-aware?**
+- **Speed changes the meaning:** looking away or at the phone while **stopped** (< 5 km/h) counts **30 %**; above **60 km/h** it counts **120 %**.
+- **No double counting:** during phone use, looking away isn't added again.
+- **Combination rule:** two serious problems (≥ 70 % of their max) at once → **CRITICAL**.
+- **No flickering:** a new level must last **1 s** (up) or **3 s** (down).
+- **Explainable:** "Main risk: …" plus a points bar for each problem.
 
-**Q: Does YOLO detect phone *usage*?**
-No. YOLO only detects that a **phone object** is visible. **Usage** is decided by a rule: phone visible **and** the driver looking down/away (MediaPipe head direction) **and** both lasting ≥ 1.5 s. A phone lying on the dashboard while the driver watches the road is **not** counted.
+**Worked example:** 70 km/h (limit 60) with eyes closed 2 s:
+- drowsy 60;
+- overspeed 0.5 + 0.5 × (5 ÷ 12) = 0.71 → 35;
+- total **95 → CRITICAL**, main risk Drowsiness.
 
-## Phase 4 — Risk Engine + Adaptive Voice Warnings ✅ (built and tested)
+The **same phone use** at 50 km/h → **50 HIGH**; while stopped → 15 **LOW**.
 
-**Explain Phase 4 in simple words:**
-"Phase 4 is the brain of the system. It looks at everything at once (eyes, yawning, head direction, phone and speed) and turns it into **one risk score from 0 to 100** and a level: LOW, MEDIUM, HIGH or CRITICAL. Then, instead of the minor project's same beep every time, it **speaks a warning that fits the problem**, without repeating itself too often."
+**Q: How do the adaptive voice warnings work?**
 
-**Q: How is the risk score calculated, and why that way?** *(design approved, Task 4.1)*
-- Each problem gets a **severity from 0 to 1**. For example, eyes closed 1 s = 0.5 and 2 s = 1.0.
-- Each problem has **maximum risk points** based on how dangerous it is:
-  - **eyes closed / drowsy: 60**, because the driver has no control at all;
-  - **phone use: 50**, because eyes, hands and attention are all off driving;
-  - **overspeed: 50**, because there is less time to react and crashes are harder;
-  - **looking away: 40**, because taking the eyes off the road for more than about 2 s greatly increases crash risk;
-  - **yawning: 20**, an early warning sign that is not immediately dangerous.
-- **Score = sum of (points × severity)**, capped at 100.
-- **Levels:** LOW < 25 ≤ MEDIUM < 50 ≤ HIGH < 75 ≤ CRITICAL.
+| Problem | Message |
+|---|---|
+| Early tiredness (≥ 2 yawns in 10 min, or PERCLOS ≥ 15 %) | "Please stay alert." |
+| Eyes closed | "Warning. You appear drowsy." (+ tone) |
+| Looking away ≥ 2 s | "Please keep your eyes on the road." |
+| Phone use | "Please avoid using your phone while driving." |
+| Overspeed | "You are exceeding the speed limit." |
+| Risk CRITICAL | "High risk detected. Please slow down and stay alert." (+ two beeps) |
 
-**Q: Why points instead of percentage weights?**
-- The first plan used percentage weights that add up to 100 % (drowsy 30 %, phone 25 %, and so on). The problem: **one serious danger alone could never be serious enough**. Eyes closed for 2 s would only score 30 (MEDIUM).
-- With points, **one serious problem alone reaches HIGH**, e.g. eyes closed 2 s = 60, and **two problems together reach CRITICAL**, e.g. drowsy + overspeed ≥ 85. The order of importance stays the same, and it is just as easy to explain.
+They adapt to:
+1. the **type** of problem (different sentence);
+2. **severity** (tones for urgent ones);
+3. **persistence** (only after the event lasted 1.5–3 s);
+4. **repetition** (stronger words if it comes back within 5 min, e.g. "Warning again. You appear drowsy. Please take a break.").
 
-**Q: What makes it "multimodal" and context-aware?**
-- **Speed changes the meaning of other signals:** looking at a phone while **stopped** (< 5 km/h) counts only 30 %, while at **high speed** (> 60 km/h) it counts 120 %.
-- **No double counting:** when phone use is detected, the "looking away" points are not added again, because the phone *is* the reason for looking away.
-- **Combination rule:** two serious problems at the same time → CRITICAL.
-- **No flickering:** a new level must last 1 s (going up) or 3 s (going down) before it is shown.
-- **Explainable:** the screen shows the **top reason** (e.g. "Main risk: Drowsiness") and the points from each factor.
+**Q: How do you stop warnings from becoming annoying?**
+- One message at a time, most dangerous first.
+- The same message is not repeated within **20 s** (8 s for critical).
+- If the top problem was just warned about, the app **stays quiet** rather than saying something less important.
+- **At a red light** (< 5 km/h): no "eyes on the road" or phone warnings. *(User decision.)*
+- **Tested:** eyes closed for 45 s → exactly 3 warnings at 0, 20, 40 s.
 
-**Q: Show a worked example of the risk calculation.** *(Task 4.2)*
-Driver at **70 km/h** (limit 60) with **eyes closed for 2 s**:
-- Drowsy: severity = 2 s ÷ 2 s = 1.0 → **60 points**.
-- Overspeed: 70 is 5 km/h above limit + 5. Severity = 0.5 + 0.5 × (5 ÷ 12) ≈ 0.71 → **35 points**.
-- Score = 60 + 35 = **95 → CRITICAL**. Also two factors are ≥ 0.7, so the combination rule agrees. Top reason: **Drowsiness**.
+**Q: What if the phone can't speak?**
+Voice off or unavailable → a **tone + the message on screen**. **Settings → Test warnings** plays all six messages to check the sound before driving.
 
-Same phone use, different speed:
-- **At 50 km/h:** phone 50 points → **HIGH**.
-- **Stopped (0 km/h):** 50 × 0.3 = 15 points → **LOW**. Checking a phone while parked is far less dangerous.
+**Q: Show the whole system in one scenario** (tested in the browser):
+1. Looking away while **stopped** → score **12 LOW**, "Please keep your eyes on the road." Later the red-light rule silenced this case.
+2. Speed **80 km/h** (limit 60) → looking away counts 120 % (48) + overspeed 50 → **98 CRITICAL**, "High risk detected…"
+3. **Phone use** starts → phone 60 + overspeed 50, looking away **not double-counted** → **100 CRITICAL** (110, capped at 100), main risk Phone use.
 
-**Q: How did you test the risk engine?** *(Task 4.2)*
-- I wrote **12 driving situations** with the level each *should* get, plus extra rule checks: **26 automatic checks**, all passing.
-- **A real lesson:** my first expected table said "looking away + overspeed = HIGH", but the engine said **CRITICAL**. The engine was right: I had forgotten my own rule that looking away counts ×1.2 above 60 km/h (40 × 1.2 + 27 = 75). Writing the expected values first and comparing found this mistake in my **design notes**, not in the code.
-- **Anti-flicker checked:** a higher level appears only after 1 s, and a lower level only after 3 s, so the screen doesn't jump between levels.
+---
 
-**Q: How do the adaptive voice warnings work?** *(Task 4.3)*
-The minor project played the **same beep** every time. Now the warning depends on four things:
-1. **Type** of problem → a different sentence:
+## Phase 5 — Trips, Trip Report, History, export ✅
 
-   | Problem | Message |
-   |---|---|
-   | Early tiredness (≥ 2 yawns in 10 min, or PERCLOS ≥ 15 %) | "Please stay alert." |
-   | Eyes closed (drowsy) | "Warning. You appear drowsy." |
-   | Looking away ≥ 2 s | "Please keep your eyes on the road." |
-   | Possible phone use | "Please avoid using your phone while driving." |
-   | Overspeed | "You are exceeding the speed limit." |
-   | Risk level CRITICAL | "High risk detected. Please slow down and stay alert." |
+**In simple words:** "Live monitoring becomes **trips**. Tap Start Trip; the app records readings every second and every event with its exact time. At End Trip it shows a **Trip Report** with a **safety score**, the **main risk factor** and charts, saves the trip in **History**, and lets you download **CSV/JSON** for research."
 
-2. **Severity:** urgent warnings (drowsy, critical, repeated) also play a **tone**; critical plays two high beeps.
-3. **Persistence:** warnings only come from events that already lasted 1.5–3 s, so a quick glance or blink never triggers speech.
-4. **Repetition:** if the same problem comes back within 5 minutes, the wording becomes **stronger**, e.g. "Warning again. You appear drowsy. Please take a break."
+**Q: What happens at Start Trip and End Trip?**
+- **Start Trip:** all counters reset to zero, a fresh 3-second calibration runs, recording starts, and "Trip running mm:ss" appears.
+- **End Trip:** the summary is calculated, the trip is **saved to History**, and the **Trip Report** opens.
+- **Safety net:** leaving the page, closing or reloading the tab during a trip **saves it automatically**; switching apps on a phone may not (tap End Trip first).
 
-**Q: How do you stop the warnings from becoming annoying?**
-- **One message at a time**, and the **most dangerous problem first** (critical > drowsy > phone > looking away > overspeed > tiredness).
-- **Cooldown:** the same message is not repeated within **20 s** (**8 s** for critical).
-- If the most important problem was *just* warned about, the app **stays quiet** instead of saying a less important message.
-- **Tested:** eyes kept closed for 45 s gives exactly three warnings, at 0, 20 and 40 s, and the 2nd and 3rd use the stronger wording.
+**Q: What is recorded?**
+- **Once per second:** EAR, MAR, eyes-closed time, PERCLOS, yawning, head angles, where the driver looks, phone, speed, overspeed, risk score and level.
+- **Events with exact start/end times:** eye closures, drowsiness episodes (PERCLOS ≥ 15 %), yawns, distractions, phone use, overspeed, every warning spoken.
+- **Totals every frame:** time at each risk level, and risk points per problem over time.
 
-**Q: Does the app nag the driver at a red light?**
-No. When the vehicle is **stopped** (speed below 5 km/h), looking around or at the phone is normal and much less dangerous:
-- the **risk score** counts these at only 30 %;
-- the **"keep your eyes on the road"** and **phone** voice warnings are **not spoken at all**.
+**Q: Why one sample per second?**
+The browser stores only about **5 MB**. At 5 samples/s an hour takes 4–5 MB; at 1/s about **0.9 MB** (measured: 0.88 MB). Events still have **exact** times because they are detected every frame. *(Approved change from the plan.)*
 
-Drowsiness, overspeed and high-risk warnings still speak. If the speed is **unknown** (no GPS signal yet), the app assumes the car is moving, the safe choice.
+**Q: How does the logger know when events start and end?**
+Each detector counts its events. When a count goes up, the logger opens an event and **backdates its start** by how long the detector already waited (e.g. 2 s of looking away). It closes the event when the state ends. Phone use is stored **only** as phone use, not also as a distraction.
 
-**Q: Can the driver control the warnings?** *(Task 4.5)*
-- **Settings → Voice warnings** on/off. Off means the app uses a **warning tone + the message on screen** instead of speaking.
-- **"Test warnings"** plays all six messages once, a few seconds apart, so the driver can check the voice and volume **before starting a trip**. It uses exactly the same code as real warnings, so if the test works, real warnings will too.
+**Q: How is the Safety Score calculated?**
+**Safety = 100 − average risk score − event penalties**, kept between 0 and 100.
+- **Penalties:** eye closure 8, phone use 8, drowsiness 6, overspeed 5, distraction 4, yawn 2.
+- **Average risk** is **time-weighted** (each value counts for as long as it lasted).
+- **Example:** average risk 8 + one eye closure + two distractions → 100 − 8 − 16 = **76**.
+- **Why not "events per hour"?** One event in a 3-minute trip would count as 20/hour → score 0, which is unfair. *(Approved change.)*
 
-**Q: What if the phone can't speak, or voice is turned off?**
-It falls back to a **tone** plus the **message shown on screen**, so the driver is always alerted.
+**Q: How is the "most significant risk factor" chosen?**
+Every frame adds each problem's **points × time** to its total; the biggest total wins. A long eye closure (60 points × 3 s) outweighs a short yawn. It is the problem that added the **most risk over the whole trip**, not just the most frequent one.
 
-**Q: What does the screen show for the risk?** *(Task 4.4)*
-- A **risk ring**: a circle that fills up with the score (0–100). Its colour shows the level: **green LOW, amber MEDIUM, orange HIGH, red CRITICAL**.
-- **"Main risk: …"**, the problem adding the most points right now.
-- A small **bar for each problem** with its points, so anyone can see *why* the score is what it is.
-- A **warning banner** with the last spoken message (red for urgent ones). It also helps if the sound is off.
-- The minor project's fixed beep is gone; the adaptive voice warnings replace it.
+**Q: What does the Trip Report show?**
+- **Scores:** the safety score (green ≥ 80 / amber ≥ 50 / red) **with its calculation**, the main risk factor, attention score, and % of time at each risk level.
+- **Statistics:** duration, distance, average/max speed, overspeed time, warnings, and the 6 event counts.
+- **3 charts** (Recharts):
+  1. risk over time, with the level limits;
+  2. events per type;
+  3. EAR/MAR over time, with the personal limits.
+- **Event timeline** (time, duration, speed, highest risk) and **CSV / JSON download**.
 
-**Q: Show the whole system working in one scenario.** *(Task 4.4, tested in the browser)*
-1. Driver **looks away**, car **stopped** → score **12 (LOW)**, because looking away while stopped counts only 30 %. The voice says *"Please keep your eyes on the road."* After 20 s it repeats more strongly: *"Eyes on the road. You keep looking away."*
-2. Car speeds up to **80 km/h** (limit 60) → looking away now counts 120 % (48 points). After 3 s, overspeed adds 50 → **98 = CRITICAL**. The voice says *"High risk detected. Please slow down and stay alert."*
-3. **Phone use** starts → phone **60** + overspeed **50**, and "looking away" is **not counted twice** → **100 = CRITICAL**, main risk *Phone use*. 8 s later: *"Danger. High risk again. Slow down and stop safely as soon as possible."*
+**Q: History and storage?**
+- **History:** the last **10 trips**, newest first, with a safety badge. Tap to open the report; the bin deletes after confirmation.
+- **Storage:** localStorage on the device, with nothing uploaded. If storage is full, the **oldest trips are removed automatically**. If a trip still can't be saved, the report shows anyway and can be downloaded.
 
-**Q: Did testing find a real bug here?**
-Yes. The "stay alert" warning was meant to start at **2 yawns in 10 minutes**, but I had written it as a fraction, 0.67. Since 2 ÷ 3 = 0.666…, which is less than 0.67, it **never triggered**. The automatic test caught it, and I replaced the fraction with a plain count: "2 yawns". It's clearer and has no rounding problem.
+**Q: What can be exported, and why?**
+- **CSV:** one row per second, 16 columns; opens in Excel or Python (pandas).
+- **JSON:** the whole trip (settings, calibration, events, samples, summary).
+- This is the **dataset for future research**, e.g. comparing the minor-project EAR baseline with the multimodal system.
 
-## Deployment
+---
 
-**Q: How is the app hosted, and why is there no backend server?**
-- The app is a **static website**: HTML, JavaScript, and the model files. It is hosted free on **Vercel**, which serves it over **HTTPS**.
-- All AI (MediaPipe, YOLO) and all logic run **in the user's browser**. Vercel only delivers the files once, and nothing is sent back. So no server, database or API is needed, and camera images never leave the device.
-- **HTTPS** is required by browsers for the camera and GPS, so a phone can simply open the link.
-- **First visit** downloads about 40–50 MB (models + runtimes); after that the browser cache makes it fast.
-- One small config file (`vercel.json`) makes page links like `/live` work when opened directly. Without it, refreshing a page would show "404 Not Found", because those pages exist only inside the app, not as files on the server.
+# Part C — Deployment
 
-## Phase 5 — Trip Logging, Report & History
-*(Added when Phase 5 is built.)*
+**Q: How is the app hosted, and why no backend?**
+- A **static website** (HTML, JavaScript, model files) hosted free on **Vercel** over **HTTPS**.
+- All AI and logic run **in the browser**, so no server, database or API is needed, and camera images never leave the device.
+- The **first visit** downloads about 40–50 MB of models, which are cached afterwards.
+- `vercel.json` makes page links like `/live` work when opened directly. Without it, a refresh would show "404 Not Found", because those pages exist only inside the app.
+- Before deploying I checked:
+  - a clean install + build, as Vercel does it;
+  - that every import matches the file name's upper/lower case (Vercel's Linux servers care, Windows doesn't);
+  - that no file exceeds GitHub's limits;
+  - that the 1 GB Python tools folder is excluded by `.gitignore`.
 
-## Phase 6 — GSAP Polish + Final Testing
-*(Added when Phase 6 is built.)*
+---
+
+# Part D — How everything was tested
+
+**Approach:**
+1. **Automatic tests per module** with simulated data and hand-calculated expected answers.
+2. **Browser tests**, using a fake camera video when the real camera wasn't available.
+3. **Live tests by me** on the laptop and an Android phone at the end of every phase.
+
+| Module | What was checked | Result |
+|---|---|---|
+| EAR (`ear.ts`) | Same values as the minor project's Python code; timing at 30 and 10 FPS; PERCLOS | Identical to 10 decimals; 8 + 3 checks pass |
+| MAR / yawn | Known mouth shapes; 1 s ≠ yawn, 2 s = yawn; 10-min window | 9/9 |
+| Head pose | Known rotation angles recovered exactly; backup method | 11/11 |
+| Attention | Directions; 1 s glance ≠ event; 3 s = event; attention 80 % | 13/13 |
+| Calibration | Personal limits; failure → defaults; recalibrate | 8/8 |
+| YOLO detector | Same detections as **official Ultralytics** on a sample photo; no false phone | Boxes within 1 % |
+| Phone-use rule | Phone + road ≠ use; down without phone ≠ use; phone + down 2.5 s = use | 8/8 |
+| Speed / GPS | Haversine; accuracy filter; smoothing; overspeed; 60 km/h × 1 min = 1.00 km | 17/17 |
+| Risk engine | **12 driving situations** + rules + anti-flicker | 26/26 |
+| Warnings | Messages; cooldown; escalation; priority; red-light rule | 23/23 |
+| Trip logger | **Simulated 60 s trip with the real detectors** → exact event times, distance, attention | 15 + 3 |
+| Trip statistics | Hand-calculated safety scores; clamping; empty trip | 10/10 |
+| Trip storage | Save/load/delete; last 10; **storage full**; CSV/JSON | 13/13 |
+| Whole app | Fake-camera trips in the browser: overspeed, phone, report, history, export | ✅ |
+| Driver's seat (`pickDriverIndex`) | Fake faces: right / left / auto, 3 faces, single face | 8/8 |
+| Animations vs FPS (Phase 6) | Same scripted 20 s scenario, animations on vs off | On 15.5 / 15.5 vs off 14.7 / 13.8 FPS: no slowdown |
+| Full demo trip (Phase 6) | Fake camera, demo steps 5, 6, 7, 9, 10 | Report matched exactly; CSV/JSON correct; no app bugs |
+| Settings features (Phase 6) | Headless Chrome: quick buttons, export all, delete all (Cancel / OK), wake lock | All correct; wake lock requested only when the setting is on |
+| Live | My own tests on laptop + Android phone after each phase | ✅ Phases 1–5 (Phase 6 real-camera run pending) |
+
+---
+
+# Part E — Bugs found and fixed (good to mention: shows real testing)
+
+| Bug | Cause | Fix |
+|---|---|---|
+| Looking **right** showed **"Left"** | MediaPipe measures the head in the **unmirrored camera image**; the camera faces the driver, so the driver's right is the image's left | Flip the yaw sign in **one function**; calibration stays consistent |
+| YOLO wouldn't load ("no available backend") | The default ONNX Runtime package expects extra WebGPU files | Use its **WebAssembly-only** build |
+| YOLO runtime helper failed to load in development | The dev server blocks loading that file from the `public` folder | Point the runtime only at the `.wasm` file |
+| "Stay alert" never triggered at 2 yawns | The limit was written as 0.67, but 2 ÷ 3 = 0.666… < 0.67 | Write it as a plain count: **2 yawns** |
+| One blink looked like **heavy fatigue** at the start | PERCLOS over only a few seconds of data (a 3 s blink = 15 %) → false warning, false CRITICAL | PERCLOS shown only after **30 s** of data |
+| My expected risk table was wrong (said HIGH, engine said CRITICAL) | I forgot my own ×1.2 high-speed rule | Fixed the **design notes**; the engine was right |
+
+**Not bugs, but environment issues seen in testing:** the "connection is not private" warning (self-signed development certificate), and the in-app test browser pausing drawing when hidden.
+
+---
+
+# Part F — Design decisions and changes from the plan
+
+| Decision | Reason |
+|---|---|
+| **Web app** (React) instead of desktop Python | Runs on phones and laptops, no installation, on-device privacy |
+| **Kept MediaPipe** | Continuity with the minor project; gives eyes, mouth and head in one model |
+| **Pretrained YOLO**, no training | Lightweight, free, no dataset needed; the rule decides "use" |
+| **Rule-based** risk engine, not ML | Transparent and explainable; no labelled dataset available yet |
+| **Time-based** rules (seconds, not frames) | Same behaviour on slow and fast devices |
+| **Personal calibration** (75 % of normal EAR) | One fixed limit doesn't fit every eye shape |
+| **Points per factor** instead of % weights *(user-approved)* | One serious hazard alone must be able to reach HIGH |
+| **No looking-away/phone warnings at a red light** *(user decision)* | Avoid nagging while stopped |
+| **1 sample per second** *(user-approved)* | Trips must fit in ~5 MB of browser storage |
+| **Safety = 100 − average risk − event penalties** *(user-approved)* | Fair for short trips |
+| **PERCLOS only after 30 s** | Bug fix (Part E) |
+| **Demo modes** (speed slider, Simulate phone) | Every feature can be shown indoors; each feature has a fallback |
+| **Detection/risk numbers in `config.ts`** | Transparent; ready for tuning experiments (small UI constants are named at the top of their own file) |
+| **Light theme** replaced the dark one *(user request)* | Readable in daylight; colours defined once as tokens in `index.css` |
+| **Driver's seat** setting, default Auto *(user request)* | Follow the driver, not a passenger who is closer to the phone |
+| **`MAX_FACES` raised 2 → 3** *(user decision)* | A third person cannot push the driver out of the results |
+| **Report and History lazy-loaded** | Main file −41 % (charts only downloaded when needed) |
+| **Build plugin removes an unused 14 MB ONNX runtime copy** | Build 65 → 51 MB; smaller upload and deployment |
+| **No page fade on Live and Report** *(user decision)* | These pages must appear at once |
+| **Score ring around a smaller shield icon** *(user request)* | Report layout stays the same |
+| **Keep screen on (Wake Lock), on by default** | A sleeping phone screen stops the camera and detection |
+
+---
+
+# Part G — Limitations and future work
+
+**Limitations (be honest):**
+- **Lighting:** low light, strong backlight, **sunglasses** or a face partly out of view reduce landmark accuracy. There is no infrared/night camera.
+- **Thresholds** come from common values in the literature and our own tests, **not yet tuned** on a labelled dataset.
+- **Phone detection** depends on the phone being visible to the camera. A phone held low out of view is missed, and YOLO can occasionally confuse similar objects (the time rule reduces this).
+- **Head direction ≠ eye gaze:** the eyes can move without the head turning.
+- **GPS** is weak indoors and in tunnels; the speed limit is set by the user, not read from maps.
+- **Multiple people:** the app looks for up to **3** faces and follows the driver by **seat side** (Settings → Driver's seat) or, on Auto, the **largest face**. With 4 or more people, MediaPipe may not return the driver's face.
+- **Performance:** YOLO takes ~100 ms per run on a laptop; slower phones get lower FPS (YOLO runs only ~4×/s to protect face tracking).
+- **Storage:** trips live in one browser on one device (last 10).
+- It is a **research prototype**, not a certified safety system.
+
+**Future work (research):**
+- **Evaluation:** record controlled scenarios with ground-truth labels; compare the **minor-project baseline** with this system; measure accuracy / precision / recall / F1, false alarms per hour, detection delay, FPS on phone vs laptop.
+- **Tuning** of thresholds and risk points from that data, with a sensitivity analysis.
+- **Warning study:** fixed beep vs adaptive voice warnings (response time, annoyance).
+- **Better models:** fine-tuned YOLO for "phone in hand / at ear", hand tracking, eye-gaze estimation, ML/temporal models for drowsiness.
+- **Features:** automatic speed limits from maps; night/IR camera support; cloud sync for fleet owners.
+
+---
+
+# Part H — Quick-fire examiner questions
+
+| Question | Short answer |
+|---|---|
+| Why not use machine learning for the risk score? | No labelled dataset yet, and safety decisions should be **explainable**. A rule-based engine shows exactly why each level was given. ML is future work. |
+| Why didn't you train your own YOLO? | The pretrained COCO model already knows "cell phone", which saved time and data. Fine-tuning is future work. |
+| What is the accuracy? | Each module is verified against known answers (Part D); formal accuracy on a labelled dataset is **future work**. I don't claim a percentage. |
+| Difference between EAR and PERCLOS? | EAR = how open the eyes are **now**; PERCLOS = **% of the last minute** the eyes were closed (tiredness over time). |
+| Why 1.5 s / 2 s / 3 s limits? | 1.5 s eye closure = clearly longer than a blink; 2 s looking away = the commonly cited risky glance length; 3 s overspeed = ignore short spikes. All are in `config.ts` and tunable. |
+| What if there is no GPS? | The speed shows `--`; unknown speed is treated as **moving** (safe side). Laptops and demos use the speed slider. |
+| Does it work offline? | Partly. The models are served from the app itself (not a CDN) and all processing is on the device, so once the page is loaded it keeps working without internet. Opening it fresh while offline is not guaranteed, because there is no service worker / installable PWA (future work). (If the local face-model files fail to load, it falls back to the official CDN.) |
+| Is any data uploaded? | No. Video, settings and trips stay on the device. |
+| Why a browser app and not a native Android app? | One codebase for phone + laptop, no install, easy demo by link. A native app is possible later. |
+| Why TypeScript? | Types catch mistakes before running, e.g. passing the wrong value to a function. |
+| How does the app handle two faces? | It follows the face on the **driver's seat side** (Settings → Driver's seat: right / left), or on Auto the **largest** face (closest = the driver). |
+| What is NMS? | Non-Maximum Suppression: keep the most confident box and remove overlapping duplicates of the same object. |
+| What is ONNX? | A standard model file format, so a PyTorch model can run in other runtimes, here in the browser. |
+| What is AGPL (YOLO licence)? | Ultralytics YOLO is AGPL-3.0: fine for an open academic project with public source code. |
+| How do you avoid false alarms? | Time rules (persistence), calibration, combining evidence (phone + gaze + time), cooldowns, the red-light rule, and anti-flicker on levels. |
+| What happens if a model fails to load? | Face model: CPU / online fallback. YOLO: "phone detection off", everything else works, demo switch still available. |
+| How is privacy protected? | On-device processing; no server; data only in the browser; downloads only when the user taps them. |
+
+---
+
+## Phase 6 — Polish, performance, testing and docs ✅
+*Phone layout, light theme, driver's seat, faster/smaller build, GSAP animations (measured: no FPS loss), full demo test, new Settings features and presentation docs. Only the user's real-camera demo run is still open.*
+
+### 6.1 Phone layout
+- **Problem:** on a phone the page is one column, and the risk ring came after the trip bar and calibration banner. So on a small phone the driver had to **scroll** to see the risk level, which is not acceptable while driving.
+- **Fix:** the warning banner, risk ring and status label are grouped. On a phone, a CSS `order-first` moves the group to just below the camera. On a laptop (`md:order-none`) nothing changes. The page title is hidden on phones to save height.
+- **Why CSS only:** the same components and the same data, no duplicated "mobile version" of the page, and no change to the detection logic.
+- **Checked:** on a 360×640 screen (a small phone), the ring and even a 2-line warning fit above the bottom menu.
+
+| Question | Answer |
+|---|---|
+| Why does the layout matter for safety? | The driver may only glance at the phone. The most important information (warning + risk level) must be visible at once, without touching the screen. |
+| Why not make a separate phone page? | Two copies of the same page are harder to maintain. Tailwind's responsive classes (`md:`) change the order and visibility with one line of CSS. |
+
+### 6.1b Light theme and laptop layout (user request)
+- **What:** the app moved from a dark dashboard to a light **"paper and ink"** look: off-white background, white cards with thin borders, near-black text, small uppercase labels, and monospace numbers like a car's instrument panel. The orange accent (`signal`) is used for the logo mark, the small label on the Home page and the "Calibrating…" message. The risk colours (green / amber / orange / red) were made darker so they are readable on white.
+- **How (design tokens):** all colours are defined **once** in `index.css`, in Tailwind's `@theme` block (`paper`, `card`, `ink`, `line`, `muted`, `ok`, `warn`, `crit`, ...). Every page uses these names (`bg-card`, `text-ink`), so changing the theme means editing one file. It is the same idea as keeping all thresholds in `config.ts`.
+- **Report and History:** only the colours changed; their layout is exactly the same.
+- **Laptop layout:**
+  - **Home:** two columns, an introduction with the buttons, and a legend of the four risk levels with their score ranges (read from `config.ts`, so it can never disagree with the risk engine).
+  - **Live:** before, the camera was on the left and a long list of 17 tiles on the right. Now the tiles are **under the camera in 4 labelled groups** (fatigue, attention, phone, speed), and the right side is a **driver panel** (trip, calibration, warning, risk ring, status) that **stays in view (CSS `sticky`)** while scrolling. The panel also holds the Demo controls. The FPS and Model tiles became one status line (N FPS · face model … · driver: …), so 15 tiles remain in 4 groups.
+- **What did not change:** no detection logic, no new library, no web font (system fonts, so it still works without internet).
+
+| Question | Answer |
+|---|---|
+| Why a light theme for a driving app? | It reads well in daylight on a dashboard-mounted phone and looks clean in a presentation. The dangerous states use solid red/orange with white text, so they still stand out. |
+| What are design tokens? | Named colours (like `ink`, `paper`) defined in one place and used everywhere, instead of writing colour codes in every file. |
+| Why monospace numbers? | Every digit has the same width, so changing values (EAR 0.31 -> 0.28) don't make the text jump. They also look like a vehicle instrument. |
+| Why is the driver panel sticky on a laptop? | The risk level and warnings must always be visible, even when you scroll down to the detailed numbers. |
+
+### 6.1c Driver's seat (which face is the driver) + Settings layout
+- **Problem:** with a passenger in the camera, the app could follow the wrong face. Before, it always took the **largest** face, which fails if the passenger sits closer to the phone.
+- **Solution:** a **Driver's seat** setting: **Right seat** (India, UK), **Left seat** (USA, Europe) or **Auto** (largest face, the old rule and the default). This is the same idea as the minor project's LEFT/RIGHT choice, which used the nose's x position.
+- **The mirror detail:**
+  - The Live screen shows the camera **mirrored**, like a selfie. A phone on the dashboard then works like a mirror: the driver appears on the same side of the screen as their seat.
+  - But MediaPipe gets the **original, un-mirrored** frame. There, "right of the screen" means the **smallest** x value.
+  - The minor project first flipped the frame (`cv2.flip`) and then took the leftmost / rightmost face; the result is the same.
+- **Code:** one small pure function, `pickDriverIndex(faces, seat)` in `faceTracker.ts`. It was tested with fake faces, 8 out of 8 cases correct.
+- **Settings page:** two columns on a laptop (Driving | Warnings and demo); one column on a phone.
+
+| Question | Answer |
+|---|---|
+| Why not just pick the largest face? | A passenger leaning towards the phone can look bigger than the driver. The seat side is fixed for a car, so it is more reliable. Auto (largest) is still available. |
+| Why is it called "seat" and not "left-hand driving"? | Road side and seat side are opposite (India drives on the left with the driver on the right), so "seat" avoids confusion. |
+| What happens with only one face? | That face is always used, whatever the setting. |
+| What if three people are visible? | The model looks for up to 3 faces (`MAX_FACES` in `config.ts`, raised from 2), so the driver is still found, and the seat rule picks them. More faces cost a little speed, which is why it is not higher. |
+
+### 6.2 Faster first load (code splitting)
+- **Problem:** the charts library (Recharts) was in the main app file, so even the Home and Live pages had to download it. The main file was 290 kB (compressed).
+- **Fix:** the Report and History pages are loaded with React's `lazy(() => import(...))`. Vite puts each of them in a separate file that is downloaded only when the page is first opened. `<Suspense>` shows "Loading…" for that moment.
+- **Result:** main file **290 kB → 172 kB (−41 %)** (GSAP and the new Settings features later added about 30 kB, so it is now about 202 kB — still about 30 % smaller than before). The charts (118 kB) are downloaded only when a report is opened.
+- **Why not Live?** The Live page is the main screen and must start immediately. Its big parts (MediaPipe, YOLO runtime) are needed there anyway.
+
+| Question | Answer |
+|---|---|
+| What is code splitting? | Dividing the app's JavaScript into several files, so the browser downloads only what the current page needs. |
+| What does `Suspense` do? | It shows a fallback (here "Loading…") while a lazy page's file is still downloading. |
+| Does it change how the report works? | No. The same page and data; only *when* its code is downloaded changes. |
+
+### 6.3 Smaller build (duplicate YOLO runtime file removed)
+- **Problem:** the build folder held **two copies** of the 14 MB ONNX Runtime `.wasm` (the engine that runs YOLO in the browser). The app only uses our copy in `public/models/ort/`.
+- **Why it happened:** the ONNX Runtime library contains a fallback line `new URL('ort-wasm-simd-threaded.wasm', import.meta.url)`. Vite copies any file referenced like that into the build, even if that line never runs.
+- **Fix:** a 10-line build step (Vite plugin) in `vite.config.ts` deletes the unused copy from the output. It runs only for `npm run build`.
+- **Result:** build size **65 MB → 51 MB**, and the upload and deployment are smaller. YOLO is unchanged (checked on the production build).
+
+| Question | Answer |
+|---|---|
+| What is a Vite plugin? | A small object with functions (hooks) that Vite calls during the build. `generateBundle` is called with the list of output files just before they are written, so a file can be removed there. |
+| Why not just delete our own copy instead? | In the development server, Vite moves the library to a cache folder, where its own copy is not found. Our copy in `public/` works in both development and production. |
+
+### 6.4 GSAP setup (animation library)
+- **What:** GSAP (GreenSock Animation Platform) + `@gsap/react` were installed. Both were in the approved tech stack from the start, "for polish only, done last".
+- **One helper file, `src/animations/motion.ts`:**
+  - It sets up `useGSAP`, a React hook that runs GSAP code and **undoes it automatically** when the component disappears (no leftover animations or memory leaks).
+  - **`whenMotionAllowed(animate)`** runs an animation only if the device setting **"reduce motion"** is off. People with motion sensitivity (Windows "Animation effects" off, Android "Remove animations", iPhone "Reduce Motion") get a static page that still shows the final state.
+- **Rules every animation follows:** it never touches the detection loop or the `DriverSignals` data, and it runs only when something changes (a page opens, the level changes), never per video frame. The Live-page animations (entrance, ring pulse, banner) and the page fade only change `transform` / `opacity`, which the browser's graphics chip (GPU) can animate cheaply; the Report count-up changes the number text, and the score ring animates the SVG `stroke-dashoffset`.
+
+| Question | Answer |
+|---|---|
+| Why GSAP and not plain CSS animations? | GSAP makes sequences (one card after another), counting numbers and drawing an SVG ring easy, and it cleans up after itself in React. Simple effects could be done in CSS, which is the fallback if GSAP causes problems. |
+| What is `prefers-reduced-motion`? | A CSS media query that tells the web page the user asked the operating system for less animation. Accessibility guidelines (WCAG) recommend respecting it. |
+| Can animations slow down detection? | They run only when something changes (a page opens, the risk level changes), not every video frame. The Live-page animations only use transform/opacity. Task 6.8 measured the FPS with animations on and off: no slowdown. |
+
+### 6.5 Live page animations
+- **Entrance:** when the Live page opens, the camera, the driver panel and the 4 tile groups fade and slide up **one after another** (a "stagger"): each item 0.45 s, 0.06 s apart — about 0.75 s in total.
+- **Risk ring:** the arc and colour already changed smoothly (CSS). Now, when the **level goes up**, the ring gives a short elastic **pulse** and the level word drops in. When the level goes down, the word just eases in. It runs **only when the level changes**, never on every video frame.
+- **Warning banner:** slides **in** when a warning starts and **out** when it ends. To animate the exit, the banner keeps showing the last warning until the slide-out has finished.
+- **Reduce motion:** all of these are skipped (the banner appears/disappears instantly), and the flashing status label also stops flashing (`motion-safe:` in Tailwind).
+- **Two bugs found by testing and fixed:**
+  1. With `gsap.from` + stagger, only the first card was hidden at the start, so the others would flicker. Fixed by hiding all of them first (`gsap.set`), then animating them in (`gsap.to`).
+  2. Scaling the rotated ring SVG made GSAP add a second rotation. Fixed by scaling a plain wrapper around it.
+
+| Question | Answer |
+|---|---|
+| Why animate only when the risk level changes? | A pulse on every frame would be distracting and use CPU. A change of level is exactly the moment the driver should notice. |
+| Why does the ring pulse only when risk goes up? | Rising risk needs attention; falling risk is good news and should be calm. |
+| How do you animate something that is being removed? | The component keeps the old warning in its own state, plays the slide-out, and only then removes it (`onComplete`). |
+| What is a stagger? | The same animation started on several elements with a small delay between them (here 0.06 s), so they appear one after another. |
+
+### 6.6 Report animations: counting numbers + score ring
+- **Counting numbers:** when a report opens, the safety score and every number tile count up from 0 (about 0.9 s). Numbers with units count too ("2.20 km", "2 min 30 s").
+- **Score ring:** where the shield icon was, a ring in the score's colour (green ≥ 80, amber ≥ 50, red below) now surrounds a smaller shield icon. It fills up to the score while the number counts. It sits where the icon was, so the layout did not change (the user's request).
+- **How the ring works:** an SVG circle drawn with a dash as long as the whole circle. Shifting the dash (`stroke-dashoffset`) hides part of it, so the visible arc = score %. The animation moves the offset from "all hidden" to the score.
+- **Always correct:** the real value is stored in a `data-value` attribute. If the animation is stopped early, that value is put back, so the screen can never be left showing a wrong number.
+- **Bug found by testing:** at first the real number flashed for a moment before counting from 0, because the page was busy drawing charts. Fixed by showing the 0 state immediately.
+- **Measured (honest note):** opening the Live page freezes the page for about 0.3 s while the face model starts, and opening a report freezes for about 0.3 s while the charts are drawn. The animations do not cause these freezes; they only make them visible.
+
+| Question | Answer |
+|---|---|
+| Why count numbers up? | It draws the eye to the results and makes the report feel finished, without changing any data. |
+| How do you draw a ring that fills to a percentage? | `stroke-dasharray` = circle length, `stroke-dashoffset` = length × (1 − score/100). |
+| Can the animation show a wrong final value? | No. It always ends with the exact text from `data-value`, even when it is interrupted. |
+
+### 6.7 Soft page changes
+- On Home, History and Settings (not Live and Report), the page area fades in over a quarter of a second when you open the page. The menu bar does not fade.
+- **Bug found and fixed:** a fade still running from the previous page could carry on onto Live or Report. Now any running fade is stopped first on every page change.
+- **Not on Live and Report** (user decision): these pages must appear at once. Live is the working screen, and both already have their own animations.
+- **Only a fade-in, and only opacity:** a fade-out would mean keeping the old page on screen first (more code and a delay). Moving the page area would break the "sticky" driver panel on the Live page.
+- It runs **before the browser paints** (a layout effect), so the new page never flashes at full brightness first. This was checked frame by frame.
+
+| Question | Answer |
+|---|---|
+| How does the app know the page changed? | React Router's `useLocation()` gives the current path; the animation runs whenever it changes. |
+| Why not a slide animation between pages? | It would move the page area and break the sticky panel on the Live page, and it would distract more. A short fade is enough. |
+
+### 6.8 Do the animations slow down detection? (measured)
+- **Test:** the camera was replaced by a moving test video, so the face model and YOLO ran on every frame. The same 20-second scenario ran 4 times: speed changes and a simulated phone caused 6 risk-level changes and 4–5 warnings each time, so the animations really played. Twice with animations **on**, twice **off** (using the app's "reduce motion" switch).
+- **Result:**
+
+  | | Run 1 | Run 2 |
+  |---|---|---|
+  | Animations on | 15.5 FPS | 15.5 FPS |
+  | Animations off | 14.7 FPS | 13.8 FPS |
+
+- **Conclusion:** no slowdown; the ~1 FPS difference is normal variation (it even goes the other way). The FPS values are low because of the test environment; the important point is that both conditions are the same.
+- **Why:** animations only start when something changes (not every frame) and last under a second. The Live-page animations only change transform/opacity, which the graphics chip handles.
+
+| Question | Answer |
+|---|---|
+| How did you prove animations don't slow detection? | I measured the detection FPS in the same scripted scenario with animations on and off, twice each. Averages: 15.5 / 15.5 (on) vs 14.7 / 13.8 (off), so there is no slowdown. |
+| Why is the FPS only about 15 in the test? | It ran in a development server in a small browser panel with a fake camera. A real laptop is faster. The test compares on vs off in the same conditions, which is what matters. |
+
+### 6.9 Full demo test
+- **Automatic part (browser, test video without a face):** one real trip through the app's own buttons. Phone → PHONE! and the phone warning; overspeed → CRITICAL; phone + overspeed → CRITICAL 100; End Trip → the report matched exactly what was acted out (2 phone-use events, 1 overspeed of 30 s, 7 warnings), and the CSV (one row per second) and JSON exports were correct. No errors and no app bugs were found.
+- **Real-camera part (laptop and phone, by me):** eyes closed, yawn, looking left/right/down, real phone, drowsy + overspeed, following a 10-step checklist with the expected result for each step (in progress.md).
+- **Why two parts:** face-based steps need a real face. Their logic was already tested with scripted data in Phases 1–5; the live run checks that everything works together.
+
+| Question | Answer |
+|---|---|
+| How did you test without driving? | Speed comes from a simulation slider (Settings → Simulation), and Demo mode can simulate a detected phone. The face part is real: the camera watches the person in front of the laptop. |
+| Why did the test say "CRITICAL" for overspeed alone? | In the automatic test there was no face, which counts as "looking away". Overspeed plus looking away are two problems at once, which the risk engine treats as CRITICAL. With a face looking at the road, overspeed alone gives its own warning. |
+
+### 6.10 Documentation for the presentation
+- **[ARCHITECTURE.md](ARCHITECTURE.md):** the system diagram, the 10 steps on every video frame, the trip data flow, the folder map and the design rules. Picture versions for slides: `screenshots/architecture.png` and `screenshots/trip-data-flow.png`.
+- **README:** what the project is, screenshots, features per phase, requirements, how to install, run, build and deploy.
+- **Screenshots** of every page (laptop, plus Live on a phone) in `docs/screenshots/`.
+- **Tip for the viva:** explain the architecture diagram from left to right: *inputs → detectors → one shared signals object → risk engine → warnings / screen / trip report*.
+
+### 6.10b Settings: keep screen on, your data, quick speed buttons
+- **Keep screen on (required for a dashboard phone):** without it the phone screen sleeps after a short time, the camera stops and detection silently stops. The browser's **Screen Wake Lock API** keeps it on while the Live page is open. The browser drops the lock when the page is hidden, so the app asks again when it becomes visible. On by default; no extra library.
+- **Your data:** shows the number of saved trips and their size, **exports all trips in one JSON file** (the whole dataset for research at once) and **deletes all trips** after a confirmation (privacy control).
+- **Quick speed buttons** 40 / 60 / 80 / 100 km/h: one tap instead of typing on a mounted phone.
+- The two Settings columns are now the same height (517 / 512 px on a laptop).
+
+| Question | Answer |
+|---|---|
+| What happens if the phone screen turns off while monitoring? | The browser pauses the page and the camera, so detection stops. That is why "Keep screen on" (Wake Lock API) is on by default. |
+| Why can users delete all their data? | The trips are personal driving data. Users should be able to remove them, and they are stored only on the device anyway. |
+

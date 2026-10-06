@@ -22,7 +22,7 @@ DriveSafe AI is a **mobile-first web app** (it also runs on a laptop) with these
 - **Warnings:** adaptive voice warnings.
 - **Output:** trip report, history and CSV/JSON export.
 
-**Deadline:** all must-have features working by **2026-10-04**. The research evaluation is future work.
+**Original target:** **2026-10-04** (Phases 1–4 met it). Phase 5 done 06 Oct; Phase 6 done 06–07 Oct (only the user's real-camera run is left). The research evaluation is future work.
 
 **Positioning statement:** *"A multimodal driver safety monitoring system that combines facial landmark-based fatigue and attention analysis, pretrained object detection for phone detection, GPS-based speed monitoring, multimodal risk assessment, and adaptive voice warnings."*
 
@@ -42,8 +42,9 @@ CLAUDE.md                 # global rules (fixed, do not edit)
 baseline/drowsyfinal.py   # minor project — never modify
 app/                      # React app
   public/models/          # face_landmarker.task, MediaPipe wasm, yolo11n.onnx
-  src/core/               # pure logic (no React): config, camera, faceTracker, ear, mar, headPose,
-                          # attention, phoneDetector, phoneEvent, speed, riskEngine, warnings, logger, tripStats
+  src/core/               # pure logic (no React): config, signals, settings, camera, faceTracker, overlay,
+                          # ear, mar, headPose, attention, calibration, phoneDetector, phoneEvent, speed,
+                          # riskEngine, warnings, beep, logger, trip, tripStats, tripStore, format, wakeLock
   src/pages/              # Home, LiveMonitor, TripReport, History, Settings
   src/components/         # CameraView, MetricTile, StatusChip, RiskRing, AlertBanner, charts
   src/animations/         # small GSAP helpers (Phase 6)
@@ -52,6 +53,8 @@ docs/
   progress.md             # checklist + status (update after every task)
   PLAN.md                 # approved full plan
   VIVA_NOTES.md           # viva explanations + Q&A, per phase
+  ARCHITECTURE.md         # diagrams (Mermaid) + per-frame pipeline + folder map (Phase 6)
+  screenshots/            # app screenshots + diagram PNGs (Phase 6)
   USER_GUIDE.md           # how to use the app (update when user-visible features change)
 ```
 
@@ -1014,14 +1017,493 @@ Phase 4 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 4".
 
 **Known, acceptable:**
 - **First visit downloads ~40–50 MB** (models + runtimes); later visits use the browser cache.
-- Vite also bundles an unused second copy of the ORT `.wasm` into `dist/assets` (+14 MB). Optional cleanup later.
+- Vite also bundles an unused second copy of the ORT `.wasm` into `dist/assets` (+14 MB). **Fixed in Phase 6 Task 6.3** (a build step in `vite.config.ts` removes it).
 - The build prints a "chunk > 500 kB" size warning (JS is 168 kB gzipped). Not an error.
 - A deployed HTTPS URL removes the self-signed certificate warning, so camera and GPS work directly on phones.
 
 **Not verified (user):** the actual Vercel deployment and opening the live URL on laptop + phone.
 
 ## Phase 5 — Trip Logging, Report & History
-*(Section is added when Phase 5 starts.)*
+
+**Status:** ✅ Done (2026-10-06). The user tested it live and reported that everything works.
+
+### 5.1 Goal
+- A **Start Trip / End Trip** button on the Live page.
+- During a trip, a **logger** records the signals (time series) and every **event** (start, end, duration, speed).
+- At the end, a **Trip Report** shows the statistics, a **safety score** and the **most significant risk factor**, with charts.
+- Trips are saved in **History** (localStorage), and can be **exported as CSV / JSON**, the dataset for future research.
+
+### 5.2 Tasks (in order — one at a time)
+
+| # | Task | Files | Status |
+|---|---|---|---|
+| 5.1 | Phase 5 config + trip data types | `config.ts`, `src/core/trip.ts` (types) | ✅ |
+| 5.2 | Trip logger: samples + event detection (start/end/duration) | `src/core/logger.ts` (+ PERCLOS fix in `ear.ts`, `config.ts`) | ✅ |
+| 5.3 | Trip statistics: summary, attention score, safety score, most significant risk factor | `src/core/tripStats.ts` | ✅ |
+| 5.4 | Trip storage (localStorage history, size limit) + CSV/JSON export | `src/core/tripStore.ts` | ✅ (download tested in 5.6) |
+| 5.5 | Live page: Start / End Trip (reset counters + calibrate at start; save + open report at end) | `LiveMonitor.tsx`, `App.tsx` (route) | ✅ (real camera: user test) |
+| 5.6 | Trip Report page: stat cards + charts (Recharts) + export buttons | `pages/TripReport.tsx`, `components/TripCharts.tsx`, `core/format.ts` | ✅ |
+| 5.7 | History page: list of trips → open report, delete | `pages/History.tsx` | ✅ |
+| 5.8 | Test (scratch + browser fake-camera trip + user live trip); update docs + User Guide | `docs/*` | ✅ |
+
+### 5.3 Key technical decisions *(planned)*
+
+**a) What is recorded**
+- **Samples (time series)**, once per `LOG_INTERVAL_MS`: time (s since start), EAR, MAR, eyes-closed s, PERCLOS, yawning, yaw, pitch, attention, phone visible, phone use, speed, overspeed, risk score, risk level, top factor.
+- **Events** (exact times, detected from the signals): `eye_closure`, `drowsiness`, `yawn`, `distraction`, `phone_use`, `overspeed`, and `warning` (with its message). Each has start time, end time / duration, speed at start, and the maximum risk score during it.
+- **Trip**: id, start/end date, settings used (speed limit, speed source), the calibration result, samples, events, summary.
+
+**b) Event definitions (so every report number is clear)**
+| Report line | Counted when |
+|---|---|
+| Eye-closure events | Eyes closed continuously ≥ 1.5 s (the Phase 1 rule) |
+| Drowsiness events | PERCLOS rises to ≥ 15 % (sustained fatigue episode; counted again only after it drops below) |
+| Yawning events | A yawn (mouth open ≥ 1.5 s) |
+| Distraction events | Looking away ≥ 2 s |
+| Phone-related events | Possible phone use (phone + looking away ≥ 1.5 s) |
+| Overspeed events | Above limit + 5 km/h for ≥ 3 s (and its duration) |
+
+**c) Trip summary (`tripStats.ts`)**
+- Duration, distance, average speed, maximum speed, total overspeed time.
+- The 6 event counts above, plus the warnings given.
+- **Attention score** = % of trip time looking at the road (the Phase 2 attention monitor, reset at trip start).
+- **Time at each risk level** (LOW / MEDIUM / HIGH / CRITICAL, in % of trip time), and the **average risk score**.
+- **Most significant risk factor** = the factor with the largest **accumulated risk points over time** (Σ points × seconds). This is the factor that added the most risk during the whole trip; none if the trip had no risk.
+- **Safety score (0–100)** — see 5.3.1.
+
+**d) Storage and export (`tripStore.ts`)**
+- localStorage key `drivesafe-trips` (approved stack, no database).
+- localStorage holds only ~5 MB, so: keep the **last 10 trips**; if saving fails because storage is full, the oldest trips are dropped automatically.
+- Export from the report: **CSV** = samples (one row per sample, opens in Excel); **JSON** = the whole trip (summary + events + samples).
+
+**e) Trip lifecycle (Live page)**
+- **Start Trip:** reset all counters/monitors, start a 3 s calibration, start the logger.
+- **End Trip:** stop the logger → compute the summary → save to History → open the Trip Report.
+- Leaving the Live page during a trip also ends and saves it, so data isn't lost.
+- Without starting a trip, the Live page works as before (monitoring only, nothing saved).
+
+#### 5.3.1 Decisions that change the original plan — ✅ both approved by the user on 2026-10-06
+1. **Logging rate: 1 sample per second** (plan said "about 5 per second").
+   - Why: localStorage holds about 5 MB. At 5 Hz a 1-hour trip is about 4–5 MB, so it could not be saved. At 1 Hz it is about 0.9 MB.
+   - Events still have **exact times** (detected every frame), so nothing important is lost.
+2. **Safety score uses event counts, not "events per hour".**
+   - Why: the plan's "events per hour" explodes on short trips (one event in a 3-minute demo = 20 per hour → score 0).
+   - Proposed formula: **Safety = 100 − average risk score − event penalties**, clamped 0–100.
+   - Penalties per event: eye-closure 8, phone use 8, drowsiness 6, overspeed 5, distraction 4, yawn 2. All in `config.ts`.
+   - Example: a 10-minute trip, average risk 8, 1 eye-closure + 2 distractions → 100 − 8 − (8 + 8) = **76**.
+
+### 5.4 Done-when test
+- [x] Start Trip → counters reset, calibration runs, "Trip running mm:ss" shown.
+- [x] Act out events during a 2–3 minute trip → End Trip → the report's counts match what was acted out.
+- [x] Report shows duration, distance, average/max speed, all event counts, attention score, safety score, most significant risk factor, and charts.
+- [x] CSV opens in Excel (one row per second); JSON downloads.
+- [x] The trip appears in History after a page refresh; opening it shows the same report; delete works.
+- [x] Phases 1–4 still work (with and without a trip running).
+
+### 5.5 Fallbacks
+- Charts cause trouble → stat cards only.
+- Storage full / blocked → the report is still shown for the current trip, and the export still works (not saved to History).
+- CSV problems → JSON only.
+
+### 5.6 Work log
+- **Decisions (2026-10-06):** the user approved **1 sample/s** and **Safety = 100 − average risk − event penalties** (5.3.1). Both are also in the progress.md decisions log.
+- **No git:** the user asked again not to commit or push anything. The project folder is now a git repository (the user set it up), but Claude only ever runs read-only `git status`.
+- **Task 5.1 ✅:**
+  - **`config.ts`** has a new Phase 5 section:
+    - `LOG_INTERVAL_MS: 1000`, `DROWSINESS_EVENT_PERCLOS: 15`;
+    - `SAFETY_PENALTIES { eye_closure 8, phone_use 8, drowsiness 6, overspeed 5, distraction 4, yawn 2 }` (keys = event type names);
+    - `MAX_SAVED_TRIPS: 10`.
+  - **New `src/core/trip.ts`** (types only):
+    - `CountedEventType` (6 report event types) + `'warning'` = `TripEventType`; `COUNTED_EVENT_TYPES` list;
+    - `TripEvent {type, start, end|null, duration, speedKmh, maxRisk, message?}` (times in s since trip start);
+    - `TripSample` (the 1/s time-series row: t, ear, mar, closedSeconds, perclos, yawning, yaw, pitch, attention, phoneVisible, phoneUse, speedKmh, overspeed, riskScore, riskLevel, topFactor);
+    - `TripTotals`, collected every frame by the logger: duration, distance, avg/max speed, total overspeed s, attention score, warnings, **riskPointSeconds per factor**, **levelSeconds per level**, riskScoreSeconds;
+    - `TripSummary`, computed for the report: counts, averageRisk, levelPercent, mostSignificantFactor, eventPenalty, safetyScore, etc.;
+    - `Trip {id, startedAt, endedAt, settings, calibration, samples, events, totals, summary}`.
+  - **Design note:** risk totals (points × seconds, time at each level) are summed **every frame** by the logger, not from the 1/s samples, so the most significant factor and the average risk are exact.
+  - **Verified:** `tsc --noEmit`, build and lint are clean. No UI change.
+- **Task 5.2 ✅ (`core/logger.ts`):**
+  - `createTripLogger(firstSignals, startMs)` returns `{ update(signals, now), finish(lastSignals, now) → { samples, events, totals } }`. It only reads `DriverSignals`.
+  - **Events:** a `DETECTORS` table per type gives `{counter, active, lasted}`:
+    - eye_closure ← `eyeClosureEvents` / drowsy / `closedSeconds`
+    - yawn ← `yawnCount` / `isYawning` / `lastYawnSeconds`
+    - distraction ← `distractionEvents` / `offRoadSeconds > 0` / `offRoadSeconds`
+    - phone_use ← `phoneUseEvents` / `isPhoneUse` / `phoneUseSeconds`
+    - overspeed ← `overspeedEvents` / `isOverspeed` / `overspeedSeconds`
+    - When a counter goes up, an event opens with **start = now − lasted** (true start time). It closes when `active` becomes false.
+    - **drowsiness** is detected by the logger: PERCLOS crosses up through `DROWSINESS_EVENT_PERCLOS`; closes when it drops below.
+    - **warning** events: whenever `lastWarning.time` changes, with the message.
+    - Each event records the speed at start and the max risk while open. Events still open at `finish` keep `end: null` + their duration so far.
+    - **No double counting:** a distraction is *not* opened while a phone_use event is open (the same rule as the risk engine), so penalties aren't doubled.
+  - **Counters/distance/overspeed/warnings are measured relative to the values at trip start**, so the logger is correct even if the monitors were not reset.
+  - **Totals (every frame, gaps > 2 s skipped):** levelSeconds, riskScoreSeconds, riskPointSeconds per factor, focused seconds → attentionScore, maxSpeed; avgSpeed = distance / duration.
+  - **Samples:** every `LOG_INTERVAL_MS`, rounded (EAR/MAR 3 dp, angles/speed/PERCLOS 1 dp) to keep storage small.
+  - **Verified — headless end-to-end trip** (the *real* eye/yawn/attention/phone/speed/risk/warning monitors fed scripted numbers at 30 FPS for 60 s, then the logger):
+    - Events exact: eye closure 5→8 s; look left 10→14 s; yawn 16→19 s; phone + looking down 20→25 s = **1 phone_use and no extra distraction**; overspeed 30→40 s (speed 80 at start).
+    - Warnings recorded with messages. 61 samples.
+    - Totals: duration 60 s; **distance 0.778 km** (expected 0.778); max 80; overspeed 10 s; **attention 85 %** (9 s away of 60); level seconds sum to 60 s; warningsGiven = number of warning events. **15/15 pass.**
+    - Separate checks: PERCLOS 18 % then 22 % → **2 drowsiness episodes** with exact start/end; a trip ending mid-overspeed → `end: null`, duration kept.
+    - Build + lint are clean.
+  - **🐞 Bug found by this test and fixed (it existed since Phase 1): PERCLOS at the start of monitoring.**
+    - **Cause:** PERCLOS = % closed over the last 60 s, but at the start there are only a few seconds of data. One 3 s eye closure gave 15 % at t = 5.9 s → a false "drowsiness" episode, an early "Please stay alert", and inflated drowsy risk points (it even pushed the risk to a false CRITICAL).
+    - **Fix (minimal):** new `CONFIG.PERCLOS_MIN_SECONDS = 30`. `perclosPercent()` in `ear.ts` returns 0 until the stored samples cover ≥ 30 s. Prolonged eye closure detection is unchanged.
+    - **After the fix:** no false episode; 4 sensible warnings instead of 7; drowsy point-seconds 1319 → 535.
+    - **Phase 1 EAR tests re-run: 8/8 pass**, plus 3 new checks (8 s of data → PERCLOS 0 but drowsy still detected; 33 s → 18.2 %).
+    - **Visible change:** the PERCLOS tile shows 0 % for the first 30 s (User Guide updated).
+- **Task 5.3 ✅ (`core/tripStats.ts`):**
+  - `summarizeTrip({ events, totals }) → TripSummary`, a pure function:
+    1. **counts** per `COUNTED_EVENT_TYPES` (warning events excluded; open events count);
+    2. **averageRisk** = `riskScoreSeconds / Σ levelSeconds` (time-weighted);
+    3. **levelPercent** = level seconds / total × 100 (1 dp);
+    4. **mostSignificantFactor** = argmax `riskPointSeconds` (null if all 0);
+    5. **eventPenalty** = Σ `SAFETY_PENALTIES[type] × count`;
+    6. **safetyScore** = round(clamp(100 − averageRisk − eventPenalty, 0, 100)).
+    - Other fields are copied from the totals. No division by zero for empty trips.
+  - **Verified (scratch tests, 10/10, hand-calculated):**
+    - A) docs example: average risk 8 + eye closure + 2 distractions → penalty 16, **safety 76**; warning events not counted; top = distraction (1500 > 1200 point-s);
+    - B) perfect trip → 100, no top factor, LOW 100 %;
+    - C) one of each event → penalty 33, safety 67;
+    - D) average 60 + 10 phone uses → **clamped 0**;
+    - E) level seconds 300/150/120/30 → 50/25/20/5 %, average risk 27.8;
+    - F) an open event counts;
+    - G) empty trip → 100, average 0, no NaN.
+  - **The Task 5.2 end-to-end 60 s trip summarised:** counts eye 1 / yawn 1 / distraction 1 / phone 1 / overspeed 1 / drowsiness 0; penalty 27; average risk 24.7; levels LOW 56.5 / MEDIUM 13.8 / HIGH 29.7 / CRITICAL 0 %; attention 85 %; **safety 48**; most significant = **drowsy**.
+  - Build + lint are clean.
+- **Task 5.4 ✅ (`core/tripStore.ts`):**
+  - **Storage:** localStorage key **`drivesafe-trips`**, a JSON array, newest first.
+    - `createTripId()` = time in base36 + 4 random characters.
+    - `loadTrips()` returns `[]` for broken JSON or blocked storage; `getTrip(id)`; `deleteTrip(id)`.
+    - **`saveTrip(trip) → boolean`:** puts the trip first, removes any older copy with the same id, keeps `MAX_SAVED_TRIPS`. On a `setItem` error (storage full) it **drops the oldest trip and retries**; returns **false** if even the new trip alone doesn't fit (the caller still shows the report and allows export).
+  - **Export:**
+    - `tripToCsv()`: header + one row per sample, 16 columns `t, ear, mar, closedSeconds, perclos, yawning, yaw, pitch, attention, phoneVisible, phoneUse, speedKmh, overspeed, riskScore, riskLevel, topFactor`; null → empty cell; quotes only when needed.
+    - `tripToJson()` (pretty-printed, the whole trip).
+    - `tripFileName(trip, 'csv' | 'json')` → `drivesafe-trip-YYYY-MM-DD-HHMM.ext` (local time).
+    - `downloadFile(name, content, mime)` = Blob + temporary `<a download>`.
+  - **Verified (scratch tests with a fake localStorage that has a size limit, 13/13):**
+    - empty → []; 3 saves newest first; getTrip; delete;
+    - 12 saves → keeps 10 (t11…t2);
+    - **storage full → saved by dropping the oldest** (kept: big, t11, t10, t9);
+    - a trip too big alone → `false`, History intact;
+    - broken JSON → [];
+    - CSV header + rows with 16 columns, nulls empty; JSON round-trip; file name `drivesafe-trip-2026-10-06-1430.csv`; 1000 unique ids.
+    - **A 1-hour trip (3600 samples) = 0.88 MB of JSON**, confirming the 1 sample/s decision.
+    - Build + lint are clean.
+  - **Not verified yet:** `downloadFile` in a real browser (Task 5.6 export buttons).
+- **Task 5.5 ✅ (Start / End Trip):**
+  - **`LiveMonitor.tsx`:**
+    - The buttons set `tripCommand` ('start' / 'end'); the loop handles it **at the top of every tick, before the "new frame" check**, so End works even if the camera has stopped.
+    - Monitors are now `let`.
+    - **`startTrip(now)`:** recreates eye/yawn/attention/phone-use/speed/risk/warning monitors (all counters → 0, cooldowns cleared); resets `current` to empty signals (keeping `phoneDetector` and `fps`); `calibrator.start(now)` (fresh 3 s calibration); creates `createTripLogger(current, now)`; `setTripSeconds(0)`. The simulated slider value is kept.
+    - Loop step **10:** `trip?.logger.update(current, now)` after risk + warnings. The UI throttle also updates `tripSeconds`.
+    - **`finishTrip(openReport)`:** `logger.finish` → `Trip` (id, start/end ISO, settings, calibration state + thresholds, samples, events, totals, `summarizeTrip`) → `saveTrip`. If `openReport`: `navigate('/report/:id', { state: { trip, saved } })`, so the report works even if saving failed.
+    - **Auto-save without navigating:** in the effect cleanup (leaving the Live page) and on window **`pagehide`** (tab closed / app switched / reload; the listener is removed on cleanup).
+    - The `'end'` command only stops the loop if a trip was actually running.
+    - New **`TripBar`** component (in LiveMonitor.tsx), at the top of the right column: a green **Start Trip** (disabled until the face model is ready), or a red dot + "Trip running mm:ss" + a red **End Trip**.
+  - **`App.tsx`:** new route `/report/:id` (the Report nav link still highlights).
+  - **Verified (browser preview, fake camera, simulation + demo; the preview server was restarted because the dev server wasn't running; the pane needed `tabs_select` to draw frames):**
+    - Start Trip → **counters reset** (distractions 1 → 0), "Calibrating…" restarted, "Trip running 00:01" + End Trip shown.
+    - Acted: 30 km/h (no face = away) → 80 km/h ~5 s → Simulate phone ~3 s → 30 km/h → **End Trip at 00:25**.
+    - Navigated to **`/report/<id>`** and the id matches the saved trip; **1 trip in `drivesafe-trips`**.
+    - Saved summary: 26.3 s, 0.23 km, avg 31.5, max 80, overspeed 7.1 s; counts **distraction 1 / overspeed 1 / phone_use 1** → penalty 17; average risk 39.7; levels LOW 47.8 / MEDIUM 28.1 / CRITICAL 24.1 %; attention 0 % (no face); most significant = distraction; **safety 43**; 2 warnings.
+    - Events: distraction 0→null (face never returned → still open), overspeed 16.2→24.2, phone_use 21.2→24.2, plus 2 warnings.
+    - Calibration stored `failed` + defaults 0.30 / 0.60 (correct with no face).
+    - 22 samples for 26 s, because samples are taken on drawn frames and the preview pane paused drawing at times. Expect about 1/s on a real device.
+    - **Leaving mid-trip:** Start Trip → after ~4 s tapped Home → **2 trips saved**, the newest 3.8 s.
+    - No console errors. Build + lint are clean.
+    - The test trips and demo settings remain only in the *preview browser's* storage, not the user's Chrome.
+  - **Not verified (user):** a trip with a real face/camera; `pagehide` save on a real phone when switching apps.
+- **Task 5.6 ✅ (Trip Report page):**
+  - **Package:** `recharts` **3.10.1** (approved stack; supports React 19).
+    - The JS bundle grew from 168 → **288 kB gzipped**. Acceptable; optional Phase 6 improvement: lazy-load the report page.
+  - **New `core/format.ts`:** `formatClock` (m:ss), `formatDuration` ("45 s" / "12 min 34 s" / "1 h 5 min"), `formatDateTime` (locale). Kept out of the component files to avoid the oxlint `only-export-components` warning.
+  - **New `components/TripCharts.tsx`:**
+    - `RiskChart`: area chart of samples' riskScore vs t, dashed lines at 25/50/75;
+    - `EventChart`: bar chart of the 6 counts;
+    - `EarMarChart`: EAR + MAR lines with dashed personal thresholds (from `trip.calibration`). If no sample has an EAR (no face in the whole trip) it shows the text "No face was detected…" instead of an empty grid.
+    - Dark-theme axis/grid/tooltip; animations off.
+  - **`pages/TripReport.tsx`** (replaces the placeholder):
+    - **Choosing the trip (`useTrip`):** router `state.trip` (just ended; works even if it wasn't saved) → else `getTrip(id)` for `/report/:id` → else `loadTrips()[0]` (latest) for `/report` → else an empty state with "Go to Live".
+    - **Header:** date/time · duration · speed limit (GPS/simulated) + **CSV** / **JSON** download buttons.
+    - An amber notice if `saved === false`.
+    - **Safety score** card: big number coloured ≥ 80 green / ≥ 50 amber / else red, with the formula line "100 − average risk X − event penalties Y". Plus Main risk factor + Attention score tiles.
+    - A **time-at-risk-level** stacked bar + legend.
+    - 6 trip-stat tiles (duration, distance, average, max, overspeed time, warnings) and 6 event-count tiles with their definitions as hints.
+    - The 3 charts.
+    - An **event timeline** table (time, event, duration "(until end)" for open events, speed, max risk); warnings excluded.
+  - **Verified (browser preview, using the trips saved in Task 5.5):**
+    - `/report` → the **latest** trip (the 4 s one); all 3 charts rendered.
+    - `/report/muwtssd7-sger` via **full page load** (read from History) → safety **43** "100 − 39.7 − 17", main risk Looking away, levels 47.8/28.1/0/24.1 %, counts 0/0/0/1/1/1, timeline (Distraction 0:00 26.3 s until end; Overspeed 0:16 8.1 s at 80; Phone use 0:21 3.0 s at 80). These **match the stored summary**.
+    - Screenshots: the layout and the risk/event charts look right.
+    - **Export (captured via a `URL.createObjectURL` / anchor-click intercept, so no files were written):**
+      - CSV `drivesafe-trip-2026-10-06-2050.csv`, `text/csv`, header + 22 rows, nulls as empty cells;
+      - JSON `….json`, `application/json`, keys id…summary, 5 events, safety 43.
+    - No-face message shown. **Empty state** (trips removed temporarily, then restored) → "No trip to show yet…" + Go to Live.
+    - Build + lint are clean.
+  - **Not verified (user):** a real download on laptop/phone and opening the CSV in Excel; charts with real face data.
+- **Task 5.7 ✅ (History page):**
+  - **`pages/History.tsx`** (replaces the placeholder): `useState(loadTrips)`.
+    - Header: "N saved trips · stored only on this device · the last 10 are kept".
+    - Each trip is a row: a **safety badge** (green ≥ 80 / amber ≥ 50 / red), date-time, duration · distance · max speed, total events · main risk. The whole row is a `Link` to `/report/:id`.
+    - A separate **delete** button (`aria-label="Delete trip"`) → `window.confirm('Delete this trip? This cannot be undone.')` → `deleteTrip` + reload the list.
+    - Empty state: "No trips yet…" + **Start a trip** (→ /live).
+  - **Verified (browser preview):**
+    - The preview storage had been reset (new preview session), so the **empty state** was confirmed first.
+    - 3 trips were created **with the app's own code** in the page (`createTripLogger` fed scripted signals → `summarizeTrip` → `saveTrip`): a calm trip **100**, 2 distractions **88** (main Looking away), eye closure + phone use **73** (main Phone use).
+    - The list shows them **newest first** with the right durations/distances/events/main risk and colours (amber 73, green 88/100) (screenshot).
+    - Tapping the first row → `/report/<id>` showing safety 73 "100 − 11.1 − 16", eye closure 0:05 and phone use 0:20.
+    - Delete → **Cancel** keeps 3 (confirm text checked); delete the 88 trip → **OK** removes it from the list and storage; **after reload** 2 trips (73, 100) remain.
+    - No console errors. Build + lint are clean.
+
+### 5.7 Viva notes
+Phase 5 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 5".
 
 ## Phase 6 — GSAP Polish + Final Testing + Docs
-*(Section is added when Phase 6 starts.)*
+
+**Status:** ✅ Done 2026-10-07, except the user's real-camera demo run (6.9).
+
+### 6.1 Goal
+- Fix the three open issues from earlier phases:
+  - **Phone layout:** on a phone the risk ring is below the camera, so the driver must scroll to see it (Task 4.4).
+  - **Bundle size:** Recharts made the JS 288 kB gzipped (Task 5.6).
+  - **Duplicate wasm:** Vite bundles a second, unused copy of the ONNX Runtime `.wasm` (+14 MB in `dist/assets`) (Deployment section).
+- Add **GSAP** animations that help the driver understand the state (risk changes, alerts). They must never slow down detection.
+- Run the **full 10-step demo test**, fix the bugs it finds, and finish the docs (README, architecture diagram, screenshots, viva notes, User Guide).
+- Make sure the build is **ready for Vercel**. The user uploads to GitHub and deploys to Vercel **themselves**.
+
+### 6.2 Tasks (in order — one at a time)
+Order approved by the user on 2026-10-06: **fixes → GSAP → test → docs**.
+
+| # | Task | Files | Status |
+|---|---|---|---|
+| 6.1 | Phone layout: risk ring + alert banner visible without scrolling on a phone | `LiveMonitor.tsx` | ✅ |
+| 6.1b | *(added by the user, 2026-10-06)* Light theme + new look; laptop layout of Home and Live. Report/History: colours only, layout unchanged | `index.css`, all pages + components | ✅ |
+| 6.1c | *(added by the user, 2026-10-06)* Settings laptop layout + **driver's seat** setting (left / right / auto) to follow only the driver when several faces are visible | `settings.ts`, `faceTracker.ts`, `LiveMonitor.tsx`, `Settings.tsx` | ✅ |
+| 6.2 | Lazy-load the Report and History pages (Recharts only loads when needed) | `App.tsx` | ✅ |
+| 6.3 | Remove the duplicate ONNX Runtime `.wasm` from the build | `vite.config.ts` | ✅ |
+| 6.4 | Install GSAP + `@gsap/react`; a small helper with "reduce motion" support | `package.json`, `src/animations/motion.ts` | ✅ |
+| 6.5 | Live page: dashboard entrance, risk-level animation, alert banner slide-in/out | `LiveMonitor.tsx`, `RiskRing.tsx`, `AlertBanner.tsx`, `StatusChip.tsx`, `motion.ts` | ✅ |
+| 6.6 | Report page: numbers count up, safety score ring draws itself | `TripReport.tsx`, `MetricTile.tsx`, `motion.ts` | ✅ |
+| 6.7 | Soft fade between pages | `App.tsx` | ✅ |
+| 6.8 | Speed check: FPS with animations on vs off | — (test only) | ✅ |
+| 6.9 | Full 10-step demo test (browser fake camera by Claude; real laptop + phone by the user) + fix bugs | — | 🟡 Claude's part ✅ · user's real-camera run pending |
+| 6.10 | README (install + run), architecture diagram + screenshots in `docs/` | `README.md`, `docs/ARCHITECTURE.md`, `docs/screenshots/` | ✅ |
+| 6.10b | *(added by the user, 2026-10-07)* Settings: **keep screen on** (Wake Lock), **Your data** card (count, export all, delete all), **speed-limit quick buttons**, balanced two columns | `core/wakeLock.ts` (new), `settings.ts`, `tripStore.ts`, `LiveMonitor.tsx`, `Settings.tsx` | ✅ |
+| 6.11 | Final check of VIVA_NOTES / USER_GUIDE / progress against the real code; deployment-readiness check (build, `vercel.json`) | `docs/*` | ✅ (07 Oct) |
+
+### 6.3 Key technical decisions *(planned)*
+- **GSAP is polish only** (approved stack, 2026-10-03). Animations change only CSS `transform` / `opacity` (cheap for the browser) and never touch the detection loop or `DriverSignals`.
+- **Animations start only when something changes** (risk level, a new warning, a page opening). They don't run on every video frame. The Live page already re-renders only a few times per second (UI throttle).
+- **Reduce motion:** all GSAP animations go inside `gsap.matchMedia('(prefers-reduced-motion: no-preference)')`. On a device that asks for less motion they don't run, and the page shows its final state.
+- **Charts keep their animations off** (as in Phase 5).
+- **Fallback:** if GSAP causes any problem → plain CSS transitions or a static UI.
+
+### 6.4 Done-when test
+- [x] On a phone-size screen, the risk ring and the warning are visible without scrolling while the camera is on. *(browser 360×640; real phone: user)*
+- [x] The first load is smaller (Recharts is not in the main bundle); `dist/` has only one ONNX `.wasm`.
+- [x] The animations play; with "reduce motion" on they don't; FPS is the same with and without them. *(Browser test with a fake camera; the real OS setting is for the user.)*
+- [ ] The full 10-step demo works on the laptop and the phone (user).
+- [x] README, diagram, screenshots, viva notes and User Guide match the real app; `npm run build` is clean. *(07 Oct)*
+
+### 6.5 Fallbacks
+- GSAP problems → CSS transitions / static UI.
+- Lazy loading problems → keep the normal import (the app works, the first load is just larger).
+- Wasm fix problems → leave it (it only affects deployment size, not behaviour).
+
+### 6.6 Work log
+- **Decisions (2026-10-06):**
+  - The user included all three open notes (phone layout, lazy-load, duplicate wasm).
+  - Order: fixes → GSAP → test → docs.
+  - Vercel: Claude only checks the build is ready. The user uploads to GitHub and deploys to Vercel themselves.
+- **Task 6.1 ✅ (phone layout, `LiveMonitor.tsx`, CSS only, no logic change):**
+  - The **AlertBanner + RiskRing + StatusChip** are wrapped in one `div` with `order-first md:order-none`. On a phone (one column) this group moves to just below the camera; on a laptop (`md` and wider) the right-column order is unchanged.
+  - The page title "Live Monitoring" is `hidden md:block` (hidden on phones: saves ~48 px, and the active "Live" tab already shows the page).
+  - Consequence: on a phone the Trip bar and calibration banner are now below the status label (a short scroll before driving). The User Guide is updated.
+  - **Verified (browser preview, the app served on port 5174; the camera is blocked in the pane, but the camera box keeps its 4:3 size):**
+    - **360×640 (small phone):** camera 64→310 px, risk ring 326→537, status 549→601; bottom menu starts at 583 → the ring is fully visible.
+    - **Worst case with a 2-line warning** (a test banner inserted with JS just to measure, then removed): warning 278→343, ring 355→565 < 583 → both visible without scrolling.
+    - **1280×800 (laptop):** title shown; right column order unchanged (Start Trip, calibration, ring, status, demo controls, tiles).
+    - `tsc` and the build are clean; `oxlint src` is clean.
+    - The only console "errors" are MediaPipe's normal "Created TensorFlow Lite XNNPACK delegate" info line.
+  - **Note:** `npm run lint` (whole app folder) now reports errors inside MediaPipe's vendored `public/models/wasm/*.js` (not our code). **Fixed (user approved, 2026-10-06):** `.oxlintrc.json` now has `"ignorePatterns": ["public/**", "dist/**"]` (vendored MediaPipe/ONNX files and build output are not our code). **Verified:** `npm run lint` exits 0 with no warnings.
+  - **Not verified (user):** a real phone with the camera on.
+- **Task 6.1b ✅ (user request, 2026-10-06): light theme + new look + laptop layout.**
+  - **User's request:** a light-background GUI that looks modern and "not typical AI-looking"; do **not** change the layout of the Report and History pages; optimise the Home page and the Live page for laptops (the Live page had the camera on one side and a long list on the other).
+  - **Design ("paper and ink"):** warm off-white page (`paper`), white cards with thin hairline borders (`line`), near-black text and primary buttons (`ink`), small corner radius, small uppercase letter-spaced labels, **monospace numbers** (like a car instrument), one road-sign-orange accent (`signal`) for the logo mark. No gradients, glows or purple. **No new library or web font** (system fonts; the app keeps working without internet).
+  - **Colour tokens in one place:** `index.css` has a Tailwind v4 `@theme` block: `--color-paper / card / sunk / line / ink / ink-soft / muted / faint` + status colours `ok / warn / high / crit` + `signal`. Tailwind turns each one into classes (`bg-card`, `text-ink`, `border-line`, ...), so the theme is changed in one file (same idea as `config.ts` for numbers).
+  - **Risk-level colours** are darker so they can be read on white: LOW `#2e9a5c`, MEDIUM `#e0a500`, HIGH `#e2661a`, CRITICAL `#d1311f` (`RiskRing.tsx`, `TripReport.tsx`, `TripCharts.tsx`, `Home.tsx`).
+  - **Report, History, Settings, TripCharts, MetricTile, CameraView:** a mechanical class mapping only (e.g. `bg-slate-900 -> bg-card`, `text-slate-400 -> text-muted`, `rounded-xl -> rounded-lg`); **structure and layout unchanged**. Charts got light axis/grid/tooltip colours; the event bars are ink-black. The camera box stays dark (`bg-ink`) with light text, because the video is dark. Settings icons are all ink.
+  - **StatusChip:** calm states are light tints; dangerous states (PHONE!, DROWSY!, DISTRACTED!, OVERSPEED!) are **solid colour with white text** so they stand out at a glance. **AlertBanner:** urgent = solid red; normal = white card with an amber left edge.
+  - **NavBar:** light bar, a small rotated orange square + "DriveSafe AI" wordmark; on a laptop the active page has a grey pill.
+  - **Home (rewritten):** laptop = two columns: a big headline ("Keep your eyes on the road."), a short description, **Start Monitoring** + **Trip history** buttons and a privacy line on the left; a **risk-level legend** (LOW/MEDIUM/HIGH/CRITICAL with score ranges read from `CONFIG.RISK_*_FROM`) on the right; the four system parts in one row below. Phone = the same content in one column.
+  - **Live (layout):**
+    - Laptop grid `md:grid-cols-[1.7fr_1fr]`: **camera** top-left; the **driver panel** (trip bar, calibration, warning, risk ring, status, demo controls) on the right with `md:row-span-2` + **`md:sticky md:top-4`** (stays visible while scrolling); the **tiles below the camera**.
+    - The tiles are in 4 labelled groups (new small `TileGroup` component in LiveMonitor.tsx): Fatigue (6), Attention (4), Phone (2), Speed (3). The FPS and Model tiles became one `SystemLine` ("30 FPS · face model ready"), next to the title on a laptop and below the tiles on a phone.
+    - Phone order is unchanged from Task 6.1 (camera -> warning/ring/status -> trip bar/calibration/demo -> tiles).
+    - No logic change: the same values and hints.
+  - **Verified (browser preview, the app on port 5174; the camera is blocked in the pane):**
+    - **Laptop 1280 px:** Home two-column layout (screenshot); Live: camera left, driver panel right ending at about the camera's height, tile groups below (screenshots); scrolled to the bottom, the risk ring is still on screen (133-344 px) -> sticky works.
+    - **Report + History** with 3 test trips made by the app's own `createTripLogger` -> `summarizeTrip` -> `saveTrip` (scores 100 / 75 / 95): the same layout as before, light colours, charts readable (screenshots). The trips are only in the preview browser's storage.
+    - **Phone 360x640:** Live: camera 16-262 px, ring 278-489, bottom menu at 583 -> visible without scrolling; Home has no sideways scrolling.
+    - Settings looks correct. Console: only MediaPipe's normal XNNPACK info line.
+    - `tsc`, build and `npm run lint` are clean.
+  - **Not verified (user):** how it looks on the real phone and laptop screens, with the camera on.
+- **Task 6.1c ✅ (user request, 2026-10-06): Settings laptop layout + driver's seat.**
+  - **User's request:** change the Settings view for a laptop browser; add a left / right driving side so that, with several faces, the focus stays on the driver only.
+  - **Naming:** "left/right side driving" is ambiguous (road side vs seat side are opposites: India drives on the left with the driver in the **right** seat). The setting is called **"Driver's seat"** with hints "Right seat — e.g. India, UK" and "Left seat — e.g. USA, Europe".
+  - **`settings.ts`:** new `DriverSeat = 'auto' | 'left' | 'right'` and `Settings.driverSeat`. Default **`'auto'`** = the old behaviour (largest face), so nothing changes until the user picks a seat. `loadSettings` falls back to `'auto'` for missing or invalid values (old saved settings keep working).
+  - **`faceTracker.ts`:** new pure function **`pickDriverIndex(faces, seat)`**:
+    - `auto` → largest face box (unchanged logic, moved from `detectDriverFace`);
+    - `left` / `right` → the nose point (landmark 1, as in the minor project) furthest to that side.
+    - **Mirroring:** the screen shows the camera mirrored (selfie view), so the driver's seat side = the side of the screen their face is on (a dashboard phone behaves like a mirror). MediaPipe receives the **un-mirrored** frame, so **right seat = smallest raw x**, **left seat = largest raw x**. (The minor project flipped the frame first with `cv2.flip`, then took the leftmost / rightmost face; the result is the same.)
+    - `detectDriverFace(tracker, video, ts, seat)` now takes the seat; `LiveMonitor.tsx` passes `settings.driverSeat`.
+  - **Live:** the status line now ends with "driver: right seat / left seat / closest face".
+  - **`Settings.tsx`:**
+    - Laptop: two columns with small section titles: **Driving** (speed limit, speed source, driver's seat) | **Warnings and demo** (voice warnings + test, demo mode). Phone: one column.
+    - New Driver's seat card with 3 options (Right seat, Left seat, Auto).
+    - `SourceButton` was renamed **`OptionButton`** because it is now used for two settings. It got `aria-pressed`, and its subtitle is white/70 when selected (before: grey text on the black selected button was hard to read).
+  - **`CONFIG.MAX_FACES` 2 → 3** (user decision, 2026-10-06, after this task): driver + front passenger + one more (e.g. back seat), so a third person cannot push the driver out of MediaPipe's results. It costs a little speed with several faces in view. **Verified:** the face model loads with 3 ("face model ready", no errors), `tsc`/lint/build clean. **Not verified (user):** FPS on the real phone with 2–3 people in view.
+- **Task 6.2 ✅ (lazy-load Report + History, `App.tsx` only):**
+  - `const TripReport = lazy(() => import('./pages/TripReport'))` and the same for `History`; the `<Routes>` are wrapped in `<Suspense fallback={<p>Loading…</p>}>`. React's own `lazy`/`Suspense` (no new library); Vite splits each lazy page into its own file automatically.
+  - Home, Live and Settings stay normal imports (Live must start fast; Settings is small).
+  - **Build sizes (gzipped):** main JS **290.5 kB → 172.5 kB (−41 %)**; new files `TripReport` 117.9 kB (contains Recharts), `History` 1.4 kB, `format` 0.25 kB (shared helper). Vite still warns that the main file is > 500 kB unminified: that is MediaPipe + ONNX Runtime, which the Live page needs, so it is expected.
+  - **Verified (browser preview, this session's own server on port 5174 — the server that was on 5174 had stopped):**
+    - On Home, **no** Recharts / TripReport file is downloaded (Resource Timing); after tapping **Report** both are downloaded and the report shows its 3 charts.
+    - History opens (3 trips); a row opens `/report/<id>` (safety 95); a **full page reload** on that link shows the same report.
+    - **End Trip hand-off:** the real Start/End Trip could not run because the preview pane was in the background (`visibility: hidden` → no animation frames → the detection loop does not tick; the same limit as in Phase 5). Instead, the exact router state End Trip uses (`navigate('/report/:id', { state: { trip, saved: false } })` = history state `{ usr: { trip, saved } }`) was pushed for an **unsaved** test trip: the lazy report loaded and showed it (safety 42) with the "could not be saved" notice and 3 charts.
+    - No console errors except MediaPipe's normal info line. `tsc`, lint and build are clean.
+  - **Not verified (user):** Start Trip → End Trip with the real camera opening the report (it now downloads the report file the first time; a short "Loading…" may show).
+- **Task 6.3 ✅ (remove the duplicate ONNX Runtime `.wasm`, `vite.config.ts` only):**
+  - **Cause:** `onnxruntime-web/wasm` (`dist/ort.wasm.bundle.min.mjs`) contains a fallback `new URL("ort-wasm-simd-threaded.wasm", import.meta.url)`. Vite turns every `new URL(..., import.meta.url)` into a copied asset, so `dist/assets/ort-wasm-simd-threaded-<hash>.wasm` (13.6 MB) was emitted. The app never uses it, because `phoneDetector.ts` always sets `ort.env.wasm.wasmPaths` to our copy in `public/models/ort/`.
+  - **Options considered:**
+    1. Use the package's "external wasm" build (`onnxruntime-web-use-extern-wasm` condition): it has no such line, but it loads its JS loader from an external `.mjs`, which is exactly what failed in the Vite dev server in Task 3.3 → rejected.
+    2. Delete our `public/` copy and use Vite's copy: in dev, Vite pre-bundles the package into `.vite/deps`, where the `.wasm` would not be found; it would need extra `optimizeDeps` config → rejected (more risk, it changes working code).
+    3. **Chosen:** a tiny build-only Vite plugin `dropUnusedOrtWasm()` (`apply: 'build'`) that deletes `assets/ort-wasm-simd-threaded*.wasm` from the bundle in `generateBundle`. The runtime behaviour is unchanged; the dev server is not affected.
+  - **Result:** `dist/` **65 MB → 51 MB**; the only ORT `.wasm` is `dist/models/ort/ort-wasm-simd-threaded.wasm` (plus MediaPipe's 2 in `models/wasm/`). Smaller GitHub upload and Vercel deployment.
+  - **Verified (production build served with `vite preview` on port 4173; new launch config `drivesafe-build-preview`):** on `/live` the browser loaded `/models/ort/ort-wasm-simd-threaded.wasm` (200), `/models/yolo11n.onnx` (200), the face model and MediaPipe wasm (200). **No request** to the removed `/assets/ort-…wasm`. No "Could not load the YOLO phone model" error (the app logs this if `loadPhoneDetector()` fails). The YOLO tile still said "loading…" only because the preview pane was in the background (the detection loop, which copies this state to the screen, does not tick then).
+  - `tsc`, lint and build are clean.
+  - **Not verified (user):** phone detection with a real phone in the camera, on the deployed (Vercel) version.
+- **Task 6.4 ✅ (GSAP setup):**
+  - **Installed (approved stack):** `gsap` **3.15.0** and `@gsap/react` **2.1.2** (peer deps: gsap ≥ 3.12.5, React ≥ 17; we use React 19). `npm install` reported 0 vulnerabilities.
+  - **New `src/animations/motion.ts`:**
+    - `gsap.registerPlugin(useGSAP)`; re-exports `gsap` and `useGSAP` so every component imports them from one place.
+    - `MOTION_OK_QUERY = '(prefers-reduced-motion: no-preference)'`.
+    - **`whenMotionAllowed(animate)`** → `gsap.matchMedia().add(MOTION_OK_QUERY, animate)`; returns a cleanup (`mm.revert()`). The animation runs only when the device has not asked for reduced motion; if the setting changes while the page is open, GSAP reverts or re-runs it automatically.
+    - The header comment repeats the rules: no detection-loop / `DriverSignals` access, only `transform` / `opacity`.
+  - No page uses it yet (Task 6.5), so the main bundle is unchanged (same file hash, 172.46 kB gzip).
+  - **Verified (dev server, the real module in the browser):** GSAP 3.15.0 loads. With motion allowed (the browser's real setting) the callback ran once and moved a test element (`translate(50px, 0px)`, opacity 0.5), and the cleanup removed both styles. With **reduce motion** (the browser's `matchMedia` was temporarily replaced to answer "reduce", then restored) the callback did **not** run and the element was untouched. `tsc`, lint and build are clean.
+  - **Not verified:** the real OS "reduce motion" switch (the preview pane cannot change it); this will be checked with the real animations in Task 6.5 / 6.8.
+- **Task 6.5 ✅ (Live page animations):**
+  - **`motion.ts`:** + `motionAllowed()` (true unless the device asks for reduced motion), for one-off reactions. The entrance uses `whenMotionAllowed` (it also reverts if the setting changes).
+  - **Entrance (`LiveMonitor.tsx`):** `useGSAP` with `scope: pageRef` on the `<section>`. Targets = elements marked **`data-enter`**: a new wrapper `<div data-enter>` around `CameraView`, the driver panel, and each `TileGroup` root (6 items). `gsap.set(items, { y: 14, opacity: 0 })` then `gsap.to(items, { y: 0, opacity: 1, duration: 0.45, stagger: 0.06, ease: 'power2.out', clearProps: 'transform,opacity' })`.
+    - 🐞 **Found by the test and fixed:** the first version used `gsap.from(..., { stagger })`. It hid only the **first** item at once; items 2–6 stayed visible until their turn, then jumped to invisible and faded in = a flicker. `set` + `to` hides all of them first.
+    - `clearProps` removes the inline styles at the end (important: the driver panel is `sticky`, and a leftover transform would break that).
+  - **Risk ring (`RiskRing.tsx`):** `useGSAP(..., { dependencies: [riskLevel] })` + a `previousLevel` ref, so it runs only when the **level changes** (not on mount, not on score-only changes, not per frame). Level **up** → the ring pulses (`scale 1.12 → 1`, `elastic.out(1, 0.45)`, 0.6 s) and the level word drops in from above; level **down** → only the word rises in (0.3 s). The arc length/colour keep their CSS transition.
+    - 🐞 **Found by the test and fixed:** scaling the `<svg>` directly made GSAP write `rotate(-90deg)` into its inline transform *on top of* Tailwind v4's `rotate: -90deg` property → risk of a double (−180°) rotation during the pulse. Now a plain wrapper `<div ref={ringRef}>` around the SVG is scaled; the SVG is never touched by GSAP.
+  - **Alert banner (`AlertBanner.tsx`):** local state `shown` keeps the last warning on screen while it slides out (`if (warning && warning !== shown) setShown(warning)` = React's "adjust state during render" pattern). New warning → `fromTo` slide in (y −12 → 0, 0.35 s). Cleared → slide out (0.25 s) then `setShown(null)`. `gsap.killTweensOf(el)` first, so a new warning during a slide-out cancels it. With reduced motion the slide-out duration is **0**, so the banner is still removed.
+  - **CSS pulses:** Tailwind `animate-pulse` → **`motion-safe:animate-pulse`** in `StatusChip.tsx` (PHONE!/DROWSY!/DISTRACTED!/OVERSPEED!) and the trip dot in `LiveMonitor.tsx`, so they also respect reduced motion.
+  - **Bundle:** GSAP adds ~28 kB gzipped to the main file (172.5 → 200.8 kB; still far below the 290.5 kB before Task 6.2).
+  - **Verified (dev server; the preview pane was hidden, so GSAP's clock was stepped by hand with `gsap.ticker.tick()` and `lagSmoothing(0)`):**
+    - **Entrance (6 items):** all start at opacity 0 together; frames every ~100 ms: `0.31 0 0 0 0 0` → `0.91 0.80 0.63 0.38 0.05 0` → `1.00 0.99 0.96 0.90 0.78 0.61` → all clean (no inline styles left).
+    - **Ring** (the real component mounted alone with the app's React): no animation on mount or on a score change at the same level; LOW → HIGH: wrapper `scale(1.055)` → `0.998` → clean, word opacity 0.31 → 0.96 → clean; HIGH → MEDIUM: no pulse, word only; after the wrapper fix the SVG has **no inline transform** and keeps its −90° CSS rotation.
+    - **Banner:** slide in 0.25 → 1; slide out 0.98 → 0.65 → removed; a new warning during the slide-out shows the new text and reaches opacity 1; reduced motion (faked `matchMedia`): appears and is removed immediately.
+    - The Live page shows fully after the entrance (screenshot). No console errors. `tsc`, lint and build are clean.
+  - **Not verified (user):** how the animations look and feel on the real laptop/phone screens, and with the real OS "reduce motion" setting. FPS impact is measured in Task 6.8.
+  - **Real-time check (2026-10-07, user asked "are animations really working?"):** with the pane visible, the entrance played by itself, but it **paused ~0.8 s mid-way**. Measured with a `longtask` PerformanceObserver: the face model file arrives at ~444 ms, then the main thread is **blocked 447–762 ms (315 ms)** while MediaPipe initialises the model. The animation is not slow; the model start-up freezes the page (with or without animation), and the half-faded cards make it visible. Options offered: (1) shorter entrance that ends before ~400 ms, (2) load the models after the entrance (+0.5 s start delay), (3) remove the entrance, (4) leave it. **The user did not choose; left as is (option 4) for now.**
+- **Task 6.6 ✅ (Report: count-up numbers + score ring):**
+  - **User decision (2026-10-07):** the plan said "a ring draws itself around the score", but the user had asked not to change the Report layout → the ring **replaces the shield icon** (same place, 48 px), with a small shield inside. Card layout unchanged.
+  - **`motion.ts` → `countUp(el, duration = 0.9)`:** counts every number in the element's text up from 0, keeping units and decimals ("2.20 km", "2 min 30 s"; text without numbers like "Overspeed" is skipped).
+    - The final text comes from the element's **`data-value`** attribute, not from the screen, so an interrupted count (React StrictMode re-run, page left, setting changed) puts back the real value (`onInterrupt` + `onComplete`).
+    - It changes the **existing text node's `nodeValue`**, so React keeps owning the element.
+    - 🐞 **Found by the real-time test and fixed:** the first version wrote its first value only on the next animation frame; the page was busy drawing the charts, so the **final value flashed** (75) before dropping to 0 and counting up. Now the 0 state is written immediately.
+  - **`MetricTile.tsx`:** the value `<p>` has `data-value={value}` (harmless on the Live page: nothing counts there).
+  - **`TripReport.tsx`:**
+    - New `ScoreRing` (SVG, r 20, `stroke="currentColor"` + `scoreColor()` → green / amber / red like the number; `strokeDasharray = length`, `strokeDashoffset = length × (1 − score/100)`; starts at the top with the SVG attribute `transform="rotate(-90 24 24)"`, not a CSS rotation).
+    - The safety score `<p>` has `data-value`.
+    - `useGSAP` (scope `pageRef` on the `<section>`) → `whenMotionAllowed`: `countUp` on every `[data-value]`, and `gsap.from('[data-score-arc]', { strokeDashoffset: full length, duration: 0.9, clearProps })` so the ring draws itself. Empty state: nothing to animate (guarded).
+  - **Verified (pane visible, real time):**
+    - Opening the 75-score trip: score sequence by animation frame `5 → 56 → 58 → … → 74 → 75` (done at ~750 ms), the ring 0 → 66 → 72 → 75 %, "2.20 km" counted 1.93 → 2.12 → 2.19 → 2.20, "2 min 30 s" counted too. At the end **all tiles equal their real values** and no inline style is left on the ring.
+    - One jump (5 → 56 between 40 and 350 ms): the page is busy ~300 ms drawing the 3 Recharts charts; the count catches up. The same kind of freeze as on the Live page.
+    - **Reduced motion** (faked `matchMedia`, exact query): score 75, ring 75 %, all tiles correct **immediately**. (A first attempt was a test mistake: "prefers-reduced-motion: no-preference" also contains the word "reduce".)
+    - Screenshot: the ring in the shield's place, card layout unchanged. No console errors. `tsc`, lint and build are clean. TripReport chunk 118.3 kB gzip (+0.4 kB).
+  - **Not verified (user):** the look on real screens; the real OS reduce-motion switch.
+- **Task 6.7 ✅ (soft page change, `App.tsx` only):**
+  - `useLocation().pathname` + `useGSAP(..., { dependencies: [pathname] })` on a `mainRef` (`<main>`): `gsap.fromTo(main, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: 'power1.out', clearProps: 'opacity' })`, skipped when `!motionAllowed()`.
+  - **Fade-in only** (a fade-out would have to hold the old page on screen before switching = more code and a delay). **Opacity only**: a transform on `<main>` would break the Live page's `sticky` driver panel and double up with the Live entrance. The nav bar is outside `<main>`, so it never fades.
+  - `useGSAP` runs as a layout effect (before the browser paints), so the new page is never painted at full opacity first.
+  - **Verified (pane visible, real time):**
+    - Home / Settings / History / Live: opacity 0 → 1 in ~0.25–0.4 s, then `clean` (no inline style left; Live's sticky panel unaffected).
+    - **No flash:** looking at the first painted frames (`requestAnimationFrame`) with the page heading, the **old page stays at full opacity until the new page is painted**, and the new page's first painted frame is already at 0–0.12.
+    - Reduced motion (faked `matchMedia`, exact query): opacity stays `full` the whole time.
+    - No console errors. `tsc`, lint and build are clean. Main bundle +0.3 kB.
+  - **Not verified (user):** feel on the real phone/laptop.
+  - **Change (user decision, 2026-10-07): no fade on the Live and Report pages** ("it slows down page opening"). `noFade = pathname.startsWith('/live') || pathname.startsWith('/report')`. Home, History and Settings keep the fade. The Live entrance and the Report count-up/ring are unchanged.
+    - 🐞 **Found by the test and fixed:** a fade still running from the previous page (e.g. a quick History → Report click) carried on onto the no-fade page. Now every page change first runs `gsap.killTweensOf(main)` + `gsap.set(main, { clearProps: 'opacity' })`.
+    - **Verified** (pane hidden, so the worst case: every earlier fade still unfinished): / fade · /live **none** · /history fade · /report **none** · /settings fade · /report **none** · /history fade · /live **none**. `tsc`, lint and build are clean.
+- **Task 6.8 ✅ (speed check: FPS with animations on vs off; test only, no code change):**
+  - **Method (browser preview, pane visible, dev server):**
+    - Fake camera as in Phases 4–5: `getUserMedia` replaced by a 640×480 canvas `captureStream(30)` with a moving circle, so MediaPipe and YOLO run on every frame.
+    - Preview-browser settings set temporarily to simulation + demo mode, voice off (restored afterwards).
+    - **Same scripted 20 s scenario in each run:** open Live from Home (the entrance plays), wait for "face model ready" + 3 s warm-up, then every 5 s the simulated speed alternates 95 / 30 km/h and every 4 s "Simulate phone" toggles → **6 risk-level changes** (HIGH → CRITICAL → MEDIUM → HIGH → CRITICAL → HIGH) and 4–5 warnings in every run, so the ring pulse and banner slides really ran.
+    - FPS read once per second from the app's own counter (the Live status line).
+    - "Off" = reduced motion faked via `matchMedia` (the app's own switch for all animations). A GSAP check confirmed: **0 of 200** checks had an animation running when off; **24 of 200** when on.
+  - **Results (average FPS over 20 s / lowest second):**
+
+    | Run | Animations | Average | Lowest |
+    |---|---|---|---|
+    | A1 | on | 15.5 | 6 (first second, models still warming up) |
+    | B1 | off | 14.7 | 10 |
+    | A2 | on | 15.5 | 10 |
+    | B2 | off | 13.8 | 9 |
+
+  - **Conclusion:** the animations do **not** lower the detection FPS. On vs off differs by about 1 FPS, in the *opposite* direction (on was slightly higher), i.e. normal run-to-run variation. This matches the design: animations run only on changes and use transform/opacity.
+  - **Note:** ~15 FPS is this test environment (dev server, preview pane, CPU MediaPipe, YOLO every 250 ms), not the real device speed. The comparison is fair because both conditions ran in the same environment with the same scenario.
+  - **For the user to repeat on the laptop:** open Live and note the "N FPS" in the status line for ~30 s; then turn **Windows Settings → Accessibility → Visual effects → Animation effects: Off**, reload Live and note it again. (Android: Settings → Accessibility → Remove animations.)
+  - **Not verified (user):** the comparison on the real laptop and phone with the real camera.
+- **Task 6.9 🟡 (full demo test) — Claude's part ✅ (2026-10-07), user's real-camera run pending:**
+  - **Setup (browser preview, pane visible, dev server):** fake camera (canvas `captureStream(30)`, a moving circle, **no face**); preview-browser settings simulation + demo mode + voice on, limit 60 (restored afterwards); `speechSynthesis.speak` replaced by a recorder; downloads captured via `URL.createObjectURL` + `<a download>` click (no files written). The run was **one real trip** through the app's own buttons.
+  - **Steps that need a real face (1 Normal, 2 Eyes closed, 3 Yawn, 4 Look left/right/down, 8 Drowsy + overspeed) cannot run with a fake camera** → user checklist in progress.md. (Their logic was verified with scripted signals in Phases 1–5.)
+  - **Results (times from the start of the run; trip started at 52.7 s):**
+    - Before/at the start: no face → "No face", after 2 s **DISTRACTED!** + "Please keep your eyes on the road." (no face = looking away, by design).
+    - **Steps 5/6 — Simulate phone ON at 40 km/h (no face = eyes off the road), 6 s:** status **PHONE!**, level HIGH, spoken **"Please avoid using your phone while driving."** → report: phone use 0:06, 6.1 s.
+    - **Step 7 — speed 95 (limit 60), 30 s:** level **CRITICAL** at +4.5 s (overspeed + looking away = 2 factors), spoken "High risk detected. Please slow down and stay alert.", then the escalated "Danger. High risk again…" every ~8 s (critical cooldown). No separate overspeed message: the critical message has priority (`PRIORITY` in `warnings.ts`) — expected; overspeed alone (face on the road) is in the user checklist.
+    - **Step 9 — phone ON while at 95:** Risk **CRITICAL 98 → 100**. Phone OFF + 40 km/h → MEDIUM 40 after 4 s.
+    - **Step 10 — End Trip:** trip saved (3 → 4 trips), report opened at `/report/<id>`.
+      - Report = what was acted: **phone use 2** (0:06 6.1 s; 0:38 6.0 s), **overspeed 1** (0:14, **30.1 s** = 67.0 → 97.1 s, at 95 km/h), **distraction 1** (0:00, 48.4 s, until end — no face), warnings **7** = 7 spoken; max speed 95, overspeed time 30 s; safety **1** = 100 − 73.5 − 25 (penalties 8+8+5+4); main risk Looking away. The screen equals the saved summary.
+      - 2 charts + the "No face was detected" text instead of the EAR/MAR chart — correct for a face-less trip.
+      - **CSV** `drivesafe-trip-2026-10-07-0020.csv`, `text/csv`, header + **45 rows** (49 s trip), **16 columns in every row**. **JSON** same id, 11 events, 45 samples, safety 1.
+      - **History:** the new trip is first and links to its report.
+    - FPS during the trip 10–21 (test environment). **No console errors.**
+  - **App bugs found: none.** (Two problems were in the test script only: the download recorder blocked normal link clicks; a trip-bar text check didn't match the timer's new line.)
+- **Task 6.10 ✅ (README, architecture, screenshots — docs only, no app code changed):**
+  - **`README.md` (rewritten, same sections + more):** two screenshots at the top + links to the others; features table including Phase 6; **Requirements** (Node 20.19+/22.12+ from `package.json` engines, browsers, camera/GPS); run commands + a table of all `npm` scripts (dev, dev:phone, build, preview, lint); a "first run" and "indoor demo" paragraph; Vercel; folder structure incl. `src/animations` and `docs/screenshots`; links to the User Guide and Architecture. All links checked to exist. `app/README.md` unchanged (still correct).
+  - **New `docs/ARCHITECTURE.md`:** (1) big-picture **Mermaid** diagram (inputs → detectors → `DriverSignals` → risk engine / warnings → live screen / logger / report); (2) the **10 steps of the per-frame loop**, matching the numbered comments in `LiveMonitor.tsx` (YOLO every 250 ms, UI 10×/s); (3) trip data-flow Mermaid diagram (logger → tripStats → tripStore → Report / History / export) + the safety-score formula; (4) folder map; (5) technology table with reasons; (6) the 7 design rules. Facts checked against `config.ts` and the code.
+    - **Mermaid check:** both diagrams parsed and rendered with the official Mermaid 11 (loaded from jsDelivr in the preview, test only). A clipped repeated edge label ("personal limits" ×3) was replaced by one line in the calibration box.
+  - **`docs/screenshots/` (PNG):**
+    - `01-home-laptop.png`, `02-live-laptop.png` (full page, demo: phone + 95 km/h → CRITICAL, warning banner), `03-live-phone.png` (390×844 @2x), `04-report-laptop.png` (full page), `05-history-laptop.png`, `06-settings-laptop.png` — 1280 px wide.
+    - `architecture.png`, `trip-data-flow.png` — the two Mermaid diagrams rendered at 2× (for slides; linked from ARCHITECTURE.md).
+  - **How the screenshots were made:** the preview pane draws emulated sizes too small, so a scratch Node script (not in the project) drove the **installed Chrome in headless mode** via the DevTools Protocol (Node 24 built-in WebSocket; no new package), with a **temporary profile** (deleted afterwards; the user's Chrome is untouched) and Chrome's **fake camera** (`--use-fake-device-for-media-stream`; green test video, no face). Example trips (8 min with eye closure, yawn, glance, phone use, 25 s overspeed and 4 warnings → safety 70; 6 min → 94; 5 min → 100) were generated with the app's own `createTripLogger` → `summarizeTrip` → `saveTrip`. For the two Live shots, CSS animations were paused just before capture so the pulsing status label is not caught half-faded (screenshot only).
+  - **Note for the user:** `02` and `03` show the test video; for the presentation they can be replaced with shots of the real face (same file names).
+- **Task 6.11 ✅ (2026-10-07) — reviews, deployment check and doc fixes done:**
+  - Three read-only reviewers compared VIVA_NOTES, USER_GUIDE and progress/README/ARCHITECTURE with the code. **No code bugs; all config numbers and warning texts correct.** About 50 stale/inaccurate doc statements (Phase 6 "not built", "dark theme", "2 faces", missing Phase 6 decisions, demo timings). Behaviour facts confirmed in the code: HIGH from eye closure only shows at ~2.7 s (drowsy points 60 × closed/2 s, +1 s raise hold); no face → "No face" then DISTRACTED! after 2 s; the trip is auto-saved on page leave/`pagehide` only (app switching on a phone may not save it).
+  - **Deployment check ✅:** the 75 upload files (git ls-files incl. untracked, minus `.gitignore`), 52 MB, largest 13.6 MB; in a scratch copy `npm ci` (0 vulnerabilities) + `npm run build` + lint pass; `dist/` complete with one ORT `.wasm`; `vercel.json` rewrite skips `models/` and `assets/`. **Warning given to the user:** many new files are untracked in git (logger.ts, trip.ts, tripStats.ts, tripStore.ts, format.ts, TripCharts.tsx, animations/, ARCHITECTURE.md, screenshots/) — they must be added and committed before pushing, or the Vercel build fails.
+  - **Doc fixes ✅ (07 Oct):** the ~50 fixes were applied to USER_GUIDE, VIVA_NOTES, progress, README, app/README, ARCHITECTURE and this file (e.g. Phase 6 status, light theme, 3 faces, Phase 6 decisions, demo timings, `npm run lint`, keep screen on). Docs only, no code changed.
+- **Task 6.10b ✅ (user request, 2026-10-07): Settings features + balanced layout.**
+  - **User asked** for meaningful/required features because the Settings page looked uneven (left 490 px vs right 220 px). Claude suggested 5 (keep screen on, your data, speed quick buttons, device check, reset); the user chose **your data + the layout with keep screen on and quick buttons**.
+  - **Keep screen on — new `core/wakeLock.ts`:** `wakeLockSupported()` and `keepScreenOn()` → requests `navigator.wakeLock.request('screen')` and **requests it again on `visibilitychange` → visible** (the browser drops the lock when the page is hidden); returns a stop function (releases, removes the listener). A refused request is ignored (monitoring continues). `settings.ts`: `keepScreenOn: boolean`, default **true**. `LiveMonitor.tsx`: `useEffect(() => settings.keepScreenOn ? keepScreenOn() : undefined)` — only while the Live page is open. Browser API, no package.
+  - **Your data — `tripStore.ts`:** `deleteAllTrips()`, `tripsStorageKb()`, `allTripsToJson(trips)`, `allTripsFileName()` (`drivesafe-all-trips-YYYY-MM-DD.json`). Settings card: "N of 10 trips saved · about X kB · stored only in this browser", **Export all trips (JSON)** and **Delete all trips** (confirm "Delete all N saved trips? This cannot be undone."); both disabled when there are none.
+  - **Speed-limit quick buttons:** 40 / 60 / 80 / 100 (`SPEED_PRESETS`), the current one solid black (`aria-pressed`); kept in one group so on a phone all four wrap to the next line together.
+  - **Layout:** left **Driving** (speed limit, speed source, driver's seat) | right **Warnings, screen and data** (voice warnings, keep screen on, demo mode, your data). New small `SwitchCard` component for the two on/off cards.
+  - **Verified (headless Chrome via DevTools Protocol, temporary profile, 2 example trips made by the app's own code):** columns **517 / 512 px** (before 490 / 220); quick button 80 → saved 80, box 80, only "80" pressed; Export all → `drivesafe-all-trips-2026-10-07.json`, `application/json`, 2 trips with samples, same ids/order as storage; Delete all → Cancel keeps 2, OK → storage empty, "0 of 10", both buttons disabled; Live with the setting on → wake-lock `screen` request granted (request → release → request = React StrictMode in dev; held at the end); setting off → **no** request; phone 390 px: no sideways scroll, quick buttons on their own line (screenshot). `tsc`, lint and build clean. `06-settings-laptop.png` retaken.
+  - **Not verified (user):** that the phone screen really stays on during a trip on the real phone.
+  - **Verified:**
+    - **`pickDriverIndex` scratch test in the browser (the real module), 8/8:** a small face on the right of the screen beats a larger face on the left with "right seat" (in both input orders); "left seat" picks the other; "auto" picks the larger; 3 faces → the right-most one; a single face → index 0.
+    - **`loadSettings`:** missing → auto, invalid "middle" → auto, "right" → right (the user's saved settings were restored afterwards).
+    - **Settings UI (1280×800):** two columns (screenshot); clicking Right seat → saved `driverSeat: "right"` and the button shows as selected (`aria-pressed`). 360 px phone: no sideways scrolling.
+    - **Live:** status line "… · driver: right seat".
+    - No console errors. `tsc`, lint and build are clean.
+  - **Not verified (user):** a real test with two people in the camera (driver + passenger) on the phone and laptop.
+
+- **Push readiness re-check (2026-10-07, user asked "is it ready to push / deploy?"):** `.gitignore` already excluded the heavy, unneeded folders (`tools/` 1.0 GB Python venv + PyTorch model, `node_modules/` 383 MB, `dist/` 51 MB, `.claude/`). Added preventive rules: `*.tsbuildinfo`, `.vite/`, `coverage/`, `.env` / `.env.*`, `__pycache__/`, `*.pyc`, `venv/`, `.venv/`, `*.pt`, plus a note that `app/public/models/` (~51 MB) must stay committed (YOLO has no internet fallback). Upload = **76 files, ~53 MB**, largest 13.6 MB. A fresh copy of exactly those files: `npm ci` (0 vulnerabilities) + build + lint pass, `dist/models` complete. Remote `origin` = github.com/Navkaur-codes/driverdrowsiness, branch `main`. Claude did not commit or push.
+
+### 6.7 Viva notes
+Phase 6 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 6".

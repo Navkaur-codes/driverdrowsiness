@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Play, Square } from 'lucide-react'
 import CameraView from '../components/CameraView'
 import MetricTile from '../components/MetricTile'
 import StatusChip from '../components/StatusChip'
@@ -15,10 +17,16 @@ import { drawFace, drawPhoneBoxes } from '../core/overlay'
 import { loadPhoneDetector, detectObjects } from '../core/phoneDetector'
 import { createPhoneUseMonitor } from '../core/phoneEvent'
 import { startGpsWatch, createSpeedMonitor } from '../core/speed'
-import { loadSettings } from '../core/settings'
+import { loadSettings, type DriverSeat } from '../core/settings'
 import { createRiskEngine } from '../core/riskEngine'
 import { createWarningManager, announce } from '../core/warnings'
+import { createTripLogger } from '../core/logger'
+import { keepScreenOn } from '../core/wakeLock'
+import { summarizeTrip } from '../core/tripStats'
+import { createTripId, saveTrip } from '../core/tripStore'
+import type { Trip } from '../core/trip'
 import { CONFIG } from '../core/config'
+import { gsap, useGSAP, whenMotionAllowed } from '../animations/motion'
 
 const BANNER_SECONDS = 6 // how long the warning text stays on screen
 
@@ -61,6 +69,17 @@ function LiveMonitor() {
   // Latest GPS reading (written by the GPS watcher, read by the detection loop)
   const gpsRef = useRef<{ speedKmh: number | null; status: string }>({ speedKmh: null, status: 'waiting for GPS' })
 
+  // Trip: the buttons set a command, the detection loop carries it out on its next tick
+  const tripCommand = useRef<'start' | 'end' | null>(null)
+  const [tripSeconds, setTripSeconds] = useState<number | null>(null) // null = no trip running
+  const navigate = useNavigate()
+
+  // Keep the screen on while this page is open (Settings → Keep screen on), so detection never stops
+  useEffect(() => {
+    if (!settings.keepScreenOn) return
+    return keepScreenOn()
+  }, [settings.keepScreenOn])
+
   // GPS: only watch the location when the speed source is "Phone GPS"
   useEffect(() => {
     if (settings.speedSource !== 'gps') return
@@ -73,6 +92,10 @@ function LiveMonitor() {
     let stopped = false
     let frameId = 0
     let bannerTimer = 0 // hides the warning banner after a few seconds
+    // Ends and saves a running trip; set up once the models are loaded (used when leaving the page)
+    let finishTrip: ((openReport: boolean) => void) | null = null
+    const saveOnPageHide = () => finishTrip?.(false) // phone: tab closed, app switched away, reload
+    window.addEventListener('pagehide', saveOnPageHide)
 
     // YOLO phone detector loads in parallel with the face model; if it fails, the rest keeps working.
     let phoneSession: Awaited<ReturnType<typeof loadPhoneDetector>> | null = null
@@ -93,15 +116,58 @@ function LiveMonitor() {
         if (stopped) return tracker.close()
         setModelStatus('ready')
 
-        const eyeMonitor = createEyeMonitor()
-        const yawnMonitor = createYawnMonitor()
-        const attentionMonitor = createAttentionMonitor()
+        // Monitors are recreated (all counters back to 0) when a trip starts
+        let eyeMonitor = createEyeMonitor()
+        let yawnMonitor = createYawnMonitor()
+        let attentionMonitor = createAttentionMonitor()
         const calibrator = createCalibrator()
-        const phoneUseMonitor = createPhoneUseMonitor()
-        const speedMonitor = createSpeedMonitor()
-        const riskEngine = createRiskEngine()
-        const warningManager = createWarningManager()
+        let phoneUseMonitor = createPhoneUseMonitor()
+        let speedMonitor = createSpeedMonitor()
+        let riskEngine = createRiskEngine()
+        let warningManager = createWarningManager()
         const current = createEmptySignals() // updated every frame, copied to React a few times per second
+
+        // The running trip (null = just monitoring, nothing recorded)
+        let trip: { logger: ReturnType<typeof createTripLogger>; startMs: number; startedAt: Date } | null = null
+
+        function startTrip(now: number) {
+          eyeMonitor = createEyeMonitor()
+          yawnMonitor = createYawnMonitor()
+          attentionMonitor = createAttentionMonitor()
+          phoneUseMonitor = createPhoneUseMonitor()
+          speedMonitor = createSpeedMonitor()
+          riskEngine = createRiskEngine()
+          warningManager = createWarningManager()
+          const { phoneDetector, fps } = current
+          Object.assign(current, createEmptySignals(), { phoneDetector, fps }) // counters back to 0
+          calibrator.start(now) // fresh 3 s calibration at the start of every trip
+          trip = { logger: createTripLogger(current, now), startMs: now, startedAt: new Date() }
+          setTripSeconds(0)
+        }
+
+        // End the trip: summary -> save to History -> (optionally) open its report
+        finishTrip = (openReport: boolean) => {
+          if (!trip) return
+          const now = performance.now()
+          const recording = trip.logger.finish(current, now)
+          const result: Trip = {
+            id: createTripId(),
+            startedAt: trip.startedAt.toISOString(),
+            endedAt: new Date().toISOString(),
+            settings: { speedLimitKmh: settings.speedLimitKmh, speedSource: settings.speedSource },
+            calibration: { state: current.calibration, earThreshold: current.earThreshold, marThreshold: current.marThreshold },
+            ...recording,
+            summary: summarizeTrip(recording),
+          }
+          trip = null
+          const saved = saveTrip(result)
+          if (!saved) console.warn('Trip could not be saved to History (storage full or blocked)')
+          if (openReport) {
+            setTripSeconds(null)
+            // The trip is passed along too, so the report works even if saving failed
+            navigate(`/report/${result.id}`, { state: { trip: result, saved } })
+          }
+        }
         let phoneBoxes: PhoneBox[] = [] // latest YOLO result, reused between YOLO runs
         let phoneBusy = false
         let lastPhoneRun = 0
@@ -115,13 +181,24 @@ function LiveMonitor() {
           const video = videoRef.current
           const now = performance.now()
 
+          // Start / End Trip buttons (checked every tick, even if the camera has no new frame)
+          if (tripCommand.current === 'start' && !trip) startTrip(now)
+          if (tripCommand.current === 'end') {
+            tripCommand.current = null
+            if (trip) {
+              finishTrip?.(true)
+              return // the page is changing to the report
+            }
+          }
+          tripCommand.current = null
+
           // Only process when the camera has a NEW frame
           if (video && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
             lastVideoTime = video.currentTime
             frames++
 
             // 1) Face -> 2) raw measurements: EAR, MAR, head angles
-            const face = detectDriverFace(tracker, video, now)
+            const face = detectDriverFace(tracker, video, now, settings.driverSeat)
             const ear = face ? averageEAR(face.landmarks) : null
             const mar = face ? mouthAspectRatio(face.landmarks) : null
             const rawPose = face ? getHeadPose(face.matrix, face.landmarks) : null
@@ -230,10 +307,14 @@ function LiveMonitor() {
               bannerTimer = window.setTimeout(() => setBanner(null), BANNER_SECONDS * 1000)
             }
 
+            // 10) Trip recording (only while a trip is running)
+            trip?.logger.update(current, now)
+
             // Copy to React state only a few times per second
             if (now - lastUiUpdate > 1000 / CONFIG.UI_UPDATES_PER_SECOND) {
               lastUiUpdate = now
               setSignals({ ...current })
+              if (trip) setTripSeconds((now - trip.startMs) / 1000)
             }
           }
 
@@ -254,35 +335,78 @@ function LiveMonitor() {
       })
 
     return () => {
+      finishTrip?.(false) // leaving the Live page during a trip: save it (no navigation)
+      window.removeEventListener('pagehide', saveOnPageHide)
       stopped = true
       cancelAnimationFrame(frameId)
       clearTimeout(bannerTimer)
       phoneSession?.release() // free the YOLO model's memory when leaving the page
       if ('speechSynthesis' in window) window.speechSynthesis.cancel() // stop talking when leaving the page
     }
-  }, [settings])
+  }, [settings, navigate])
+
+  // Entrance animation (once, when the page opens): the camera, the driver panel and the tile groups
+  // (everything marked data-enter) fade and slide up one after another. Skipped with "reduce motion".
+  const pageRef = useRef<HTMLElement>(null)
+  useGSAP(
+    () =>
+      whenMotionAllowed(() => {
+        const items = gsap.utils.selector(pageRef)('[data-enter]')
+        // Hide ALL items first, then bring them in one by one. (With gsap.from + stagger, only the first
+        // item was hidden at once; the others would show, vanish and fade in again = a flicker.)
+        gsap.set(items, { y: 14, opacity: 0 })
+        gsap.to(items, {
+          y: 0,
+          opacity: 1,
+          duration: 0.45,
+          stagger: 0.06,
+          ease: 'power2.out',
+          clearProps: 'transform,opacity', // leave no inline styles behind (the panel is sticky)
+        })
+      }),
+    { scope: pageRef },
+  )
 
   return (
-    <section className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold text-slate-100">Live Monitoring</h1>
+    <section ref={pageRef} className="flex flex-col gap-4">
+      {/* Hidden on phones to save height (the "Live" tab in the bottom menu already shows the page) */}
+      <div className="hidden items-end justify-between md:flex">
+        <h1 className="text-2xl font-bold tracking-tight text-ink">Live Monitoring</h1>
+        <SystemLine fps={signals.fps} modelStatus={modelStatus} seat={settings.driverSeat} />
+      </div>
 
-      {/* Phone: camera on top, stats below. Laptop: camera left, stats right. */}
-      <div className="grid gap-4 md:grid-cols-[2fr_1fr]">
-        <CameraView videoRef={videoRef} overlayRef={overlayRef} />
+      {/* Phone: one column — camera, driver panel, then the detail tiles.
+          Laptop: camera top-left with the detail tiles below it; the driver panel on the right
+          spans both rows (md:row-span-2), so the right side is no longer one long list. */}
+      <div className="grid gap-4 md:grid-cols-[1.7fr_1fr] md:items-start">
+        <div data-enter>
+          <CameraView videoRef={videoRef} overlayRef={overlayRef} />
+        </div>
 
-        <div className="flex flex-col gap-3">
+        {/* Driver panel. On a laptop it stays in view (sticky) while the tiles are scrolled. */}
+        <div data-enter className="flex flex-col gap-3 md:sticky md:top-4 md:row-span-2">
+          <TripBar
+            seconds={tripSeconds}
+            ready={modelStatus === 'ready'}
+            onStart={() => (tripCommand.current = 'start')}
+            onEnd={() => (tripCommand.current = 'end')}
+          />
           <CalibrationBanner signals={signals} onRecalibrate={() => (recalibrateRequested.current = true)} />
-          <AlertBanner warning={banner} />
-          <RiskRing signals={signals} />
-          <StatusChip signals={signals} />
+          {/* What the driver must see at a glance. On a phone this group moves up to just below the
+              camera (order-first), so it is visible without scrolling. Laptop order is unchanged. */}
+          <div className="order-first flex flex-col gap-3 md:order-none">
+            <AlertBanner warning={banner} />
+            <RiskRing signals={signals} />
+            <StatusChip signals={signals} />
+          </div>
 
           {/* Demo panel: speed slider (Simulation source) and "Simulate phone" (Demo mode) */}
           {(settings.speedSource === 'simulation' || settings.demoMode) && (
-            <div className="flex flex-col gap-3 rounded-xl border border-sky-900 bg-sky-950/40 p-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-sky-400">Demo controls</p>
+            <div className="flex flex-col gap-3 rounded-lg border border-dashed border-faint bg-card p-3">
+              <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted">Demo controls</p>
               {settings.speedSource === 'simulation' && (
-                <label className="flex flex-col gap-1 text-sm text-slate-300">
-                  Simulated speed: <span className="font-semibold text-slate-100">{simSpeed} km/h</span>
+                <label className="flex flex-col gap-1 text-sm text-ink-soft">
+                  Simulated speed: <span className="font-mono font-semibold text-ink">{simSpeed} km/h</span>
                   <input
                     type="range"
                     min={0}
@@ -292,12 +416,12 @@ function LiveMonitor() {
                       setSimSpeed(Number(e.target.value))
                       simSpeedRef.current = Number(e.target.value)
                     }}
-                    className="accent-sky-400"
+                    className="accent-[#17181b]"
                   />
                 </label>
               )}
               {settings.demoMode && (
-                <label className="flex items-center justify-between text-sm text-slate-300">
+                <label className="flex items-center justify-between text-sm text-ink-soft">
                   Simulate phone detected
                   <input
                     type="checkbox"
@@ -306,13 +430,18 @@ function LiveMonitor() {
                       setSimulatePhone(e.target.checked)
                       simulatePhoneRef.current = e.target.checked
                     }}
-                    className="h-5 w-5 accent-sky-400"
+                    className="h-5 w-5 accent-[#17181b]"
                   />
                 </label>
               )}
             </div>
           )}
-          <div className="grid grid-cols-2 gap-3">
+        </div>
+
+        {/* Detail tiles, in groups */}
+        <div className="flex flex-col gap-4">
+          {/* Phase 1 + 2: eyes and mouth */}
+          <TileGroup title="Fatigue · eyes and mouth" cols="grid-cols-2 sm:grid-cols-3">
             <MetricTile
               label="EAR"
               value={signals.ear === null ? '--' : signals.ear.toFixed(2)}
@@ -321,8 +450,6 @@ function LiveMonitor() {
             <MetricTile label="Eyes closed" value={`${signals.closedSeconds.toFixed(1)} s`} hint={`drowsy at ${CONFIG.CLOSURE_SECONDS} s`} />
             <MetricTile label="PERCLOS" value={`${signals.perclos.toFixed(0)} %`} hint={`last ${CONFIG.PERCLOS_WINDOW_SECONDS} s`} />
             <MetricTile label="Drowsy events" value={String(signals.eyeClosureEvents)} />
-
-            {/* Phase 2: yawning */}
             <MetricTile
               label="MAR"
               value={signals.mar === null ? '--' : signals.mar.toFixed(2)}
@@ -333,8 +460,10 @@ function LiveMonitor() {
               value={String(signals.yawnCount)}
               hint={`${signals.yawnsPer10Min} in last ${CONFIG.YAWN_RATE_WINDOW_MINUTES} min · last ${signals.lastYawnSeconds.toFixed(1)} s`}
             />
+          </TileGroup>
 
-            {/* Phase 2: head direction + attention */}
+          {/* Phase 2: head direction + attention */}
+          <TileGroup title="Attention · head direction" cols="grid-cols-2 sm:grid-cols-4">
             <MetricTile
               label="Head yaw / pitch"
               value={signals.yaw === null || signals.pitch === null ? '--' : `${signals.yaw.toFixed(0)}° / ${signals.pitch.toFixed(0)}°`}
@@ -351,48 +480,107 @@ function LiveMonitor() {
               hint={`longest ${signals.longestGlanceSeconds.toFixed(1)} s`}
             />
             <MetricTile label="Attention score" value={`${signals.attentionScore.toFixed(0)} %`} hint="time looking at the road" />
+          </TileGroup>
 
-            {/* Phase 3: phone */}
-            <MetricTile
-              label="Phone"
-              value={signals.phoneVisible ? 'visible' : 'none'}
-              hint={
-                signals.phoneSimulated
-                  ? 'simulated (demo)'
-                  : signals.phoneBox
-                    ? `YOLO ${(signals.phoneBox.confidence * 100).toFixed(0)}%`
-                    : PHONE_DETECTOR_LABELS[signals.phoneDetector]
-              }
-            />
-            <MetricTile
-              label="Phone use"
-              value={String(signals.phoneUseEvents)}
-              hint={signals.isPhoneUse ? `now · ${signals.phoneUseSeconds.toFixed(1)} s` : `last ${signals.phoneUseSeconds.toFixed(1)} s`}
-            />
+          {/* Phase 3: phone + speed, side by side on wider screens */}
+          <div className="grid gap-4 sm:grid-cols-[2fr_3fr]">
+            <TileGroup title="Phone" cols="grid-cols-2">
+              <MetricTile
+                label="Phone"
+                value={signals.phoneVisible ? 'visible' : 'none'}
+                hint={
+                  signals.phoneSimulated
+                    ? 'simulated (demo)'
+                    : signals.phoneBox
+                      ? `YOLO ${(signals.phoneBox.confidence * 100).toFixed(0)}%`
+                      : PHONE_DETECTOR_LABELS[signals.phoneDetector]
+                }
+              />
+              <MetricTile
+                label="Phone use"
+                value={String(signals.phoneUseEvents)}
+                hint={signals.isPhoneUse ? `now · ${signals.phoneUseSeconds.toFixed(1)} s` : `last ${signals.phoneUseSeconds.toFixed(1)} s`}
+              />
+            </TileGroup>
+            <TileGroup title="Speed" cols="grid-cols-2 sm:grid-cols-3">
+              <MetricTile
+                label="Speed"
+                value={signals.speedKmh === null ? '--' : `${signals.speedKmh.toFixed(0)} km/h`}
+                hint={`limit ${signals.speedLimitKmh} · ${signals.gpsStatus}`}
+              />
+              <MetricTile
+                label="Overspeed"
+                value={String(signals.overspeedEvents)}
+                hint={`total ${signals.totalOverspeedSeconds.toFixed(0)} s`}
+              />
+              <MetricTile
+                label="Distance"
+                value={`${signals.distanceKm.toFixed(2)} km`}
+                hint={`avg ${signals.avgSpeedKmh.toFixed(0)} · max ${signals.maxSpeedKmh.toFixed(0)} km/h`}
+              />
+            </TileGroup>
+          </div>
 
-            {/* Phase 3: speed */}
-            <MetricTile
-              label="Speed"
-              value={signals.speedKmh === null ? '--' : `${signals.speedKmh.toFixed(0)} km/h`}
-              hint={`limit ${signals.speedLimitKmh} · ${signals.gpsStatus}`}
-            />
-            <MetricTile
-              label="Overspeed"
-              value={String(signals.overspeedEvents)}
-              hint={`total ${signals.totalOverspeedSeconds.toFixed(0)} s`}
-            />
-            <MetricTile
-              label="Distance"
-              value={`${signals.distanceKm.toFixed(2)} km`}
-              hint={`avg ${signals.avgSpeedKmh.toFixed(0)} · max ${signals.maxSpeedKmh.toFixed(0)} km/h`}
-            />
-
-            <MetricTile label="FPS" value={String(signals.fps)} />
-            <MetricTile label="Model" value={modelStatus} />
+          {/* FPS + model status (on a laptop this is shown next to the page title instead) */}
+          <div className="md:hidden">
+            <SystemLine fps={signals.fps} modelStatus={modelStatus} seat={settings.driverSeat} />
           </div>
         </div>
       </div>
     </section>
+  )
+}
+
+// A titled group of metric tiles. `cols` = the Tailwind grid-column classes for this group.
+function TileGroup({ title, cols, children }: { title: string; cols: string; children: React.ReactNode }) {
+  return (
+    <div data-enter className="flex flex-col gap-2">
+      <p className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
+        {title}
+        <span className="h-px flex-1 bg-line" />
+      </p>
+      <div className={`grid gap-2 ${cols}`}>{children}</div>
+    </div>
+  )
+}
+
+// Small technical status: frames per second, the face model state and which face is followed.
+function SystemLine({ fps, modelStatus, seat }: { fps: number; modelStatus: string; seat: DriverSeat }) {
+  const seatText = seat === 'auto' ? 'closest face' : `${seat} seat`
+  return (
+    <p className="font-mono text-xs text-muted">
+      {fps} FPS · face model {modelStatus} · driver: {seatText}
+    </p>
+  )
+}
+
+// Start / End Trip button with the trip timer.
+type TripBarProps = { seconds: number | null; ready: boolean; onStart: () => void; onEnd: () => void }
+
+function TripBar({ seconds, ready, onStart, onEnd }: TripBarProps) {
+  if (seconds === null) {
+    return (
+      <button
+        onClick={onStart}
+        disabled={!ready}
+        className="flex items-center justify-center gap-2 rounded-lg bg-ok px-4 py-3 font-semibold text-white hover:opacity-90 disabled:opacity-50"
+      >
+        <Play size={18} /> Start Trip
+      </button>
+    )
+  }
+  const minutes = Math.floor(seconds / 60)
+  const secs = Math.floor(seconds % 60)
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-ok/30 bg-ok/10 px-4 py-2">
+      <span className="flex items-center gap-2 text-sm font-medium text-ok">
+        <span className="h-2.5 w-2.5 motion-safe:animate-pulse rounded-full bg-crit" />
+        Trip running <span className="font-mono">{String(minutes).padStart(2, '0')}:{String(secs).padStart(2, '0')}</span>
+      </span>
+      <button onClick={onEnd} className="flex items-center gap-2 rounded-md bg-crit px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">
+        <Square size={14} /> End Trip
+      </button>
+    </div>
   )
 }
 
@@ -404,14 +592,14 @@ function CalibrationBanner({ signals, onRecalibrate }: { signals: DriverSignals;
     done: `Calibrated · EAR limit ${signals.earThreshold.toFixed(2)} · MAR limit ${signals.marThreshold.toFixed(2)}`,
     failed: 'Calibration failed — using default limits. Face the camera and try again.',
   }
-  const color = signals.calibration === 'failed' ? 'text-amber-400' : signals.calibration === 'done' ? 'text-emerald-400' : 'text-sky-400'
+  const color = signals.calibration === 'failed' ? 'text-warn' : signals.calibration === 'done' ? 'text-ok' : 'text-signal'
 
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2">
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-card px-3 py-2">
       <p className={`text-sm ${color}`}>{messages[signals.calibration]}</p>
       <button
         onClick={onRecalibrate}
-        className="shrink-0 rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-slate-100 hover:bg-slate-700"
+        className="shrink-0 rounded-md bg-sunk px-3 py-1.5 text-xs font-medium text-ink hover:bg-line"
       >
         Recalibrate
       </button>

@@ -1,30 +1,58 @@
 # DriveSafe AI — User Guide
 
-> How to use the app **as built so far (Phases 1–4)**.
-> Trip Report and History pages are placeholders until Phase 5.
-> Last updated: 2026-10-04.
+> How to use DriveSafe AI: live monitoring, risk level, voice warnings, trips, Trip Report, History and Settings.
+> Last updated: 2026-10-07.
+
+---
+
+## Contents
+1. What the app does
+2. Quick start (5 steps)
+3. Opening the app
+4. The pages
+5. Settings (before the first drive)
+6. Mounting the phone
+7. Trips: Start Trip / End Trip
+8. The Live screen
+9. Voice warnings
+10. The Trip Report
+11. Trip History
+12. How the risk level and safety score are calculated
+13. Demo guide (for presentations)
+14. Troubleshooting
+15. Privacy and safety
 
 ---
 
 ## 1. What the app does
 
-DriveSafe AI watches the driver through the phone's (or laptop's) front camera and checks the speed with GPS. It warns the driver with **voice messages** when it sees:
+DriveSafe AI watches the driver through the phone's (or laptop's) **front camera** and checks the **speed** with GPS. It warns the driver with **voice messages** when it sees:
 
 | Problem | How it is detected |
 |---|---|
-| **Drowsiness** | Eyes closed for 1.5 s or more, or eyes closed too often (PERCLOS) |
+| **Drowsiness** | Eyes closed for 1.5 s or more. Eyes closed too often (PERCLOS ≥ 15 %, only after the first 30 s) gives an early "Please stay alert." warning. |
 | **Yawning** | Mouth wide open for 1.5 s or more |
-| **Looking away** | Head turned left/right/down/up for 2 s or more |
+| **Looking away** | Head turned left / right / down / up, or face not visible, for 2 s or more |
 | **Phone use** | A phone is visible **and** you look away from the road for 1.5 s or more |
 | **Overspeed** | Speed above your limit + 5 km/h for 3 s or more |
 
-All of this is combined into one **risk level: LOW, MEDIUM, HIGH or CRITICAL**.
-
-Everything runs **on your device**: no video is uploaded anywhere.
+- All of this is combined into one **risk level: LOW, MEDIUM, HIGH or CRITICAL**.
+- During a **trip**, everything is recorded. At the end you get a **Trip Report** with a **safety score**, and the trip is saved in **History**.
+- Everything runs **on your device**: no video or data is uploaded anywhere.
 
 ---
 
-## 2. Opening the app
+## 2. Quick start (5 steps)
+
+1. Open the app in **Chrome** and allow **Camera** (and **Location** for real GPS speed).
+2. **Settings** → set your **speed limit** → tap **Test warnings** to check the sound.
+3. Mount the phone so your **whole face** is visible (see section 6).
+4. **Live** → tap **Start Trip** → look at the road for 3 seconds (calibration).
+5. Drive. When you arrive, tap **End Trip** → your **Trip Report** opens and the trip is saved in **History**.
+
+---
+
+## 3. Opening the app
 
 | Where | How |
 |---|---|
@@ -38,75 +66,107 @@ Everything runs **on your device**: no video is uploaded anywhere.
 
 **Best browser:** Chrome (Android / Windows) or Edge.
 
+> **Tip:** open Live by tapping **Start Monitoring** or the **Live** menu button, not by typing the address. Browsers only allow sound after you have tapped something on the page.
+
 ---
 
-## 3. The pages
+## 4. The pages
 
 The menu is at the **bottom** on phones and at the **top** on laptops.
 
 | Page | What it is for |
 |---|---|
-| **Home** | Short overview + **Start Monitoring** button |
-| **Live** | The main monitoring screen (camera, risk, warnings) |
-| **Report** | *Coming in Phase 5:* trip report |
-| **History** | *Coming in Phase 5:* past trips |
-| **Settings** | Speed limit, speed source, demo mode, voice warnings |
-
-> **Tip:** open Live by tapping **Start Monitoring** or the **Live** menu button, not by typing the address. Browsers only allow sound after you have tapped something on the page.
+| **Home** | Short overview, the four risk levels with their score ranges, **Start Monitoring** and **Trip history** buttons |
+| **Live** | The main screen: camera, risk level, warnings, **Start Trip / End Trip** |
+| **Report** | The report of a trip. Opens after End Trip; the menu button shows your **latest** trip |
+| **History** | Your saved trips (last 10, on this device): open a report or delete a trip |
+| **Settings** | Speed limit (+ quick buttons), speed source, driver's seat, voice warnings + test, keep screen on, demo mode, your data (export / delete all trips) |
 
 ---
 
-## 4. Before the first drive: Settings
+## 5. Settings (before the first drive)
 
-Open **Settings**. Changes are saved automatically on this device.
+Open **Settings**. Changes are saved automatically on this device. On a laptop the page has two columns: **Driving** (speed limit, speed source, driver's seat) and **Warnings, screen and data** (voice warnings, keep screen on, demo mode, your data).
 
 | Setting | What to choose |
 |---|---|
-| **Speed limit** | The limit for your road, 10–200 km/h (default 60). Overspeed = more than limit + 5 km/h for 3 s. |
+| **Speed limit** | The limit for your road, 10–200 km/h (default 60), or tap a quick button **40 / 60 / 80 / 100**. Overspeed = more than limit + 5 km/h for 3 s. |
 | **Speed source** | **Phone GPS** = real speed while driving (default on phones). **Simulation** = a speed slider on the Live page (default on laptops, and for indoor demos). |
+| **Driver's seat** | Which face to follow when **more than one face** is in the camera (e.g. a passenger). **Right seat** (India, UK) = the face on the **right** of the screen; **Left seat** (USA, Europe) = the face on the **left** of the screen; **Auto** (default) = the largest, closest face. The camera picture is mirrored, so the driver appears on the same side of the screen as their seat. With only one face, that face is always used. |
+| **Keep screen on** | On (default) = the phone screen does not go to sleep while the Live page is open, so monitoring never stops. If the browser cannot do this, the card says so: then set a longer screen timeout in the phone's settings. |
 | **Demo mode** | Shows a **"Simulate phone detected"** switch on the Live page, for presentations. |
 | **Voice warnings** | On = spoken messages. Off = warning tone + text on screen only. |
 | **Test warnings** | Plays all 6 warning messages once, so you can check the volume **before driving**. Tap again to stop. |
+| **Your data** | Shows how many trips are saved (of 10) and how much space they use. **Export all trips (JSON)** saves every trip in one file (for analysis or a backup). **Delete all trips** removes them all after asking you — it cannot be undone. |
+
+> Settings are read when the Live page opens. If you change them, go back to **Live** afterwards.
 
 ---
 
-## 5. Mounting the phone
+## 6. Mounting the phone
 
 1. Put the phone in a **dashboard holder**, in **portrait**, with the **front camera facing your face**.
 2. Your **whole face** should be visible: both eyes, mouth and chin.
 3. Avoid strong light directly behind you; face the light if possible.
 4. Keep the phone **charging**, because the camera and AI use a lot of battery.
+5. Set everything up **before** you start driving.
+
+If a passenger is in view, set **Driver's seat** in Settings (up to 3 faces are tracked).
 
 ---
 
-## 6. Using the Live screen
+## 7. Trips: Start Trip / End Trip
 
-### 6.1 Calibration (first 3 seconds)
-When your face appears, the banner says **"Calibrating — look at the road normally (3 s)…"**.
+| Step | What happens |
+|---|---|
+| **Start Trip** (green button) | All counters go back to zero, a fresh **3-second calibration** starts, and **"Trip running mm:ss"** appears with a red dot. *(The button works once the face model has loaded.)* |
+| **During the trip** | Monitoring and voice warnings work as usual. The app records every **event** with its exact time (eye closures, drowsiness episodes (PERCLOS), yawns, looking away, phone use, overspeed, warnings) and the main readings **once per second**. |
+| **End Trip** (red button) | The trip is summarised, **saved to History** and its **Trip Report** opens. |
+| **Leaving during a trip** | If you open another page, close the tab or reload, the trip is **saved automatically**. Switching to another app on a phone may not save it — tap **End Trip** first. |
+
+- On a **laptop** the button is at the top of the right panel; on a **phone** it is below the risk ring and status label (scroll down a little to reach it).
+- **Without Start Trip**, the Live page still monitors and warns, but nothing is saved.
+
+---
+
+## 8. The Live screen
+
+### 8.1 Calibration (first 3 seconds)
+When your face appears (and at every Start Trip), the banner says **"Calibrating — look at the road normally (3 s)…"**.
 - **Look at the road normally**, as you would while driving, with eyes open and mouth closed.
-- The banner then shows **"Calibrated · EAR limit 0.xx · MAR limit 0.xx"**. These are **your personal** eye and mouth limits, and your normal head position.
+- The banner then shows **"Calibrated · EAR limit 0.xx · MAR limit 0.xx"**. These are **your personal** eye and mouth limits; your normal head position is also remembered as "the road".
 - If it says **"Calibration failed"** (amber), the app uses default limits. Face the camera and tap **Recalibrate**.
 - Tap **Recalibrate** whenever you change your seat or the phone position.
 
-### 6.2 What you see
+### 8.2 What you see
 
 | Part of the screen | Meaning |
 |---|---|
 | **Camera view** | Your face with small dots. The **eye dots are green** when open and **red** when closed. An **orange box "phone NN%"** appears around a detected phone. |
-| **Warning banner** | The last warning message, for 6 s. **Red** = urgent, **amber** = normal. |
-| **Risk ring** | The score **0–100** and the **level**: green LOW, amber MEDIUM, orange HIGH, red CRITICAL. **"Main risk"** = the biggest problem now. The small bars show the points from each problem. |
-| **Status label** | The most serious current state: **DROWSY! › PHONE! › DISTRACTED! › OVERSPEED! › YAWNING › Eyes closed › Awake** (or **No face**). |
+| **Trip bar** | **Start Trip**, or "Trip running mm:ss" + **End Trip**. |
+| **Calibration banner** | Calibration status + **Recalibrate** button. |
+| **Warning banner** | The last warning message, for 6 s. **Red** = urgent (critical, drowsy, or a repeated warning); **white with an amber edge** = normal. It slides in and out. |
+| **Risk ring** | The score **0–100** and the **level**: green LOW, amber MEDIUM, orange HIGH, red CRITICAL. **"Main risk"** = the biggest problem right now. The small bars show the points from each problem. |
+| **Status label** | The most serious current state: **DROWSY! › PHONE! › DISTRACTED! › OVERSPEED! › No face › YAWNING › Eyes closed › Awake**. |
 | **Demo controls** | Speed slider (Simulation source) and "Simulate phone detected" (Demo mode). |
-| **Tiles** | The detailed numbers; see below. |
+| **Tiles** | The detailed numbers (below). |
 
-**Tiles explained:**
+**On a phone** the screen is one column. Right below the camera you see the **warning banner, risk ring and status label**, so the most important information is visible **without scrolling** (the page title is hidden on phones to save space). The trip bar, calibration banner, demo controls and tiles follow below.
+
+**On a laptop** the camera is on the left with the **tiles below it**, and the **driver panel** (trip bar, calibration, warning, risk ring, status, demo controls) is on the right. The driver panel stays in view while you scroll down to the tiles.
+
+> **Animations:** on the Live page, the camera, the driver panel and the tile groups slide in one after another when it opens; the risk ring gives a short pulse when the level goes **up**; the warning banner slides in and out. On the Trip Report, the numbers count up and the ring next to the safety score fills up. Home, History and Settings fade in softly when you switch to them (Live and Report appear at once). If your device has **"reduce motion"** turned on (Windows: *Animation effects* off; Android: *Remove animations*; iPhone: *Reduce Motion*), all of this is skipped and the status label does not flash.
+
+### 8.3 Tiles explained
+
+The tiles are in four labelled groups: **Fatigue · eyes and mouth**, **Attention · head direction**, **Phone** and **Speed**. The frames per second, the face-model state and which face is followed ("driver: right seat" / "left seat" / "closest face") are shown as a small line (next to the page title on a laptop, below the tiles on a phone).
 
 | Tile | Meaning |
 |---|---|
 | EAR | How open your eyes are (lower = more closed). Hint = your personal "closed" limit. |
 | Eyes closed | Seconds your eyes have been closed right now (drowsy at 1.5 s). |
-| PERCLOS | % of the last 60 s your eyes were closed (tiredness measure). |
-| Drowsy events | How many times you were drowsy (eyes closed ≥ 1.5 s). |
+| PERCLOS | % of the last 60 s your eyes were closed (tiredness measure). Shows 0 % during the **first 30 s** (and the first 30 s of each trip), until there is enough data. |
+| Drowsy events | How many times your eyes stayed closed ≥ 1.5 s. |
 | MAR | How wide your mouth is open (higher = more open). |
 | Yawns | Number of yawns, how many in the last 10 min, and the last yawn's length. |
 | Head yaw / pitch | Head angle in degrees: yaw + = turned **right**, pitch + = **up** (0 = your road position). |
@@ -118,10 +178,12 @@ When your face appears, the banner says **"Calibrating — look at the road norm
 | Speed | Current speed, your limit, and the GPS status. |
 | Overspeed | Number of overspeed events and the total overspeed time. |
 | Distance | Distance so far, average and max speed. |
-| FPS | How many camera frames per second are analysed. |
-| Model | Whether the face model is loaded. |
+| *N* FPS (status line) | How many camera frames per second are analysed. |
+| face model … (status line) | Whether the face model is loading / ready / error. |
 
-### 6.3 Voice warnings you may hear
+---
+
+## 9. Voice warnings
 
 | Situation | Message |
 |---|---|
@@ -132,14 +194,53 @@ When your face appears, the banner says **"Calibrating — look at the road norm
 | Overspeed | "You are exceeding the speed limit." |
 | Risk CRITICAL (several problems together) | "High risk detected. Please slow down and stay alert." *(+ two beeps)* |
 
+- **One message at a time**, the most dangerous problem first.
 - The **same message is not repeated within 20 s** (8 s for critical).
-- If the same problem happens **again within 5 minutes**, the message becomes **stronger**, e.g. *"Warning again. You appear drowsy. Please take a break."*
-- **At a red light** (speed below 5 km/h) the app does **not** warn about looking away or the phone. Drowsiness, overspeed and critical warnings still work.
+- If the same problem happens **again within 5 minutes**, the message becomes **stronger**, e.g. *"Warning again. You appear drowsy. Please take a break."* *(+ tone)*
+- **At a red light** (speed below 5 km/h) the app does **not** warn about looking away or the phone. Drowsiness, overspeed, "stay alert" and critical warnings still work. If the speed is unknown (no GPS fix), all warnings work.
+- With **Voice warnings off**, you get a tone + the message on screen instead.
 
 ---
 
-## 7. How the risk level is decided (short version)
+## 10. The Trip Report
 
+Opens automatically after **End Trip**, from **History**, or from the **Report** menu (your latest trip).
+
+| Part | Meaning |
+|---|---|
+| **Safety score** (0–100) | **100 − average risk − event penalties.** Green ≥ 80, amber ≥ 50, red below 50. The calculation is shown under the number. A ring next to the number (with a small shield inside) fills up to the score, in the same colour. |
+| **Main risk factor** | The problem that added the most risk over the whole trip. |
+| **Attention score** | % of the trip you were looking at the road. |
+| **Time at each risk level** | How much of the trip was LOW / MEDIUM / HIGH / CRITICAL. |
+| **Trip statistics** | Duration, distance, average and max speed, overspeed time, number of warnings. |
+| **Event counts** | Eye-closure (eyes closed ≥ 1.5 s), drowsiness (PERCLOS ≥ 15 %), yawning, distraction (looking away ≥ 2 s), phone-related, overspeed. |
+| **Charts** | 1) risk score over time (dashed lines = level limits); 2) events per type; 3) eye (EAR) and mouth (MAR) values over time, with your personal limits as dashed lines. If no face was seen during the whole trip, chart 3 is replaced by the text "No face was detected during this trip…". |
+| **Event timeline** | When each event happened, how long it lasted ("until end" if it was still going), the speed and the highest risk. |
+| **CSV / JSON buttons** | Download the trip (see below). |
+
+**Downloading a trip:**
+- **CSV:** one row per second (time, EAR, MAR, eyes-closed time, PERCLOS, yawning, head angles, looking, phone, speed, overspeed, risk score / level, main risk). Opens in **Excel** or Google Sheets.
+- **JSON:** the whole trip: settings, calibration, every event with start/end times, all readings and the summary.
+- File names look like `drivesafe-trip-2026-10-06-1430.csv`.
+
+> If a trip could not be saved (browser storage full or blocked), the report shows an amber notice. Download it right away if you need it.
+
+---
+
+## 11. Trip History
+
+- Tap **History** to see your saved trips, **newest first**.
+- Each row shows the **safety score** (green / amber / red), date and time, duration, distance, max speed, number of events and the main risk.
+- **Tap a trip** to open its full report (you can download its CSV / JSON there).
+- Tap the **bin** button to delete a trip. You are asked to confirm, and it cannot be undone.
+- Only the **last 10 trips** are kept. If the browser's storage gets full, the oldest trips are removed automatically.
+- Trips are stored **only on this device and browser**. Clearing the browser data deletes them, so download a trip first if you need to keep it.
+
+---
+
+## 12. How the risk level and safety score are calculated
+
+### 12.1 Risk level (live)
 Each problem adds **points** depending on how serious it is right now:
 
 | Problem | Max points |
@@ -151,51 +252,80 @@ Each problem adds **points** depending on how serious it is right now:
 | Yawning | 20 |
 
 - **Score** = the total, capped at 100. **LOW** < 25 ≤ **MEDIUM** < 50 ≤ **HIGH** < 75 ≤ **CRITICAL**.
-- **Stopped** (< 5 km/h): looking away and the phone count only 30 %. **Above 60 km/h:** they count 120 %.
+- **Stopped** (< 5 km/h): looking away and the phone count only 30 %. **Above 60 km/h:** they count 120 % (only when the speed is known).
+- During phone use, looking away is **not counted twice**.
 - **Two serious problems at once** → CRITICAL.
 - A new level must last **1 s** (going up) or **3 s** (going down) before it is shown, so the screen doesn't flicker.
 
+### 12.2 Safety score (after the trip)
+**Safety = 100 − average risk score − event penalties** (never below 0 or above 100).
+
+| Event | Penalty |
+|---|---|
+| Eye closure (≥ 1.5 s) | 8 |
+| Phone use | 8 |
+| Drowsiness (PERCLOS ≥ 15 %) | 6 |
+| Overspeed | 5 |
+| Distraction (looking away ≥ 2 s) | 4 |
+| Yawn | 2 |
+
+*Example:* average risk 8, one eye closure and two distractions → 100 − 8 − (8 + 4 + 4) = **76**.
+
 ---
 
-## 8. Demo guide (laptop or indoors, for presentations)
+## 13. Demo guide (for presentations, laptop or indoors)
 
+**Setup**
 1. **Settings** → Speed source **Simulation**, **Demo mode ON**, Voice ON → **Test warnings** to check the sound.
-2. Tap **Live** and wait for **Calibrated**.
+2. Tap **Live**, wait for the models to load, then tap **Start Trip** and look at the screen for 3 s (**Calibrated**).
 3. Move the **speed slider to about 30 km/h**. At 0 km/h the app treats the car as stopped and stays quiet about looking away and the phone.
-4. Show each feature:
+
+**Show each feature**
 
 | Act | Expected |
 |---|---|
-| Close your eyes ~2 s | DROWSY!, risk **HIGH**, "You appear drowsy" + tone |
+| Close your eyes ~3–4 s | DROWSY! + "Warning. You appear drowsy." + tone (at 1.5 s), then risk **HIGH** (at about 2.7 s) |
 | Yawn widely ~2 s (twice) | YAWNING, Yawns +1, then "Please stay alert" |
-| Turn your head right/left/down ~3 s | DISTRACTED!, risk **MEDIUM**, "Keep your eyes on the road" |
-| Hold a real phone and look down at it ~2 s (or tick "Simulate phone detected" and look down) | Orange phone box, PHONE!, risk **HIGH**, "Avoid using your phone" |
-| Slider to **80 km/h** for 3 s | OVERSPEED!, "You are exceeding the speed limit" |
+| Turn your head right / left / down ~4 s | DISTRACTED!, risk **MEDIUM** (at about 2.9 s), "Please keep your eyes on the road." |
+| Hold a real phone and look down at it ~3 s (or tick "Simulate phone detected" and look down) | PHONE! (after 1.5 s), risk **HIGH** (at about 2.5 s), "Avoid using your phone". The orange "phone NN%" box appears only for a real phone seen by YOLO; "Simulate phone detected" draws no box. |
+| Slider to **80 km/h** (limit 60) for 3–4 s | OVERSPEED!, risk **HIGH**, "You are exceeding the speed limit." |
 | Slider at 80 + close your eyes | **CRITICAL**, "High risk detected…" + two beeps |
 | Slider back to **0** + look away | Score drops to **LOW**, no voice (red-light rule) |
 
+**Finish**
+4. Tap **End Trip** → show the **Trip Report**: safety score and its formula, main risk factor, the event counts matching what you acted out, the charts and the event timeline.
+5. Tap **CSV** and open the file in Excel to show the recorded data.
+6. Open **History** → the trip is at the top → tap it to reopen the report.
+
 ---
 
-## 9. Troubleshooting
+## 14. Troubleshooting
 
 | Problem | What to do |
 |---|---|
 | "Camera permission was denied" | Tap the lock icon in the address bar → allow Camera → **Try again**. |
 | "The camera is being used by another app" | Close other camera apps (Zoom, Camera, another tab) → **Try again**. |
-| Status stays **No face** | Move so your whole face is in view; improve the lighting. |
+| Status shows **No face**, then **DISTRACTED!** | With no face, the status shows **No face**, then **DISTRACTED!** after 2 s (and "Please keep your eyes on the road." is spoken when the speed is unknown or 5 km/h or more). Move so your whole face is in view; improve the lighting. |
 | "Calibration failed" | Face the camera with eyes open and tap **Recalibrate**. |
+| **Start Trip** is greyed out | The face model is still loading; wait a few seconds (first visit can take longer). If the status line says "face model error", reload the page. |
 | No sound | Check the volume and that the tab isn't muted; open Live by tapping a button (not by typing the URL); run **Settings → Test warnings**. |
 | Speed shows `--` or "low GPS accuracy" | Normal indoors. Use GPS near a window, outside, or while driving, or switch to **Simulation**. |
 | "location permission denied" | Allow Location for the site in the browser settings, then reopen Live. |
-| Phone tile shows "phone detection off" | The YOLO model failed to load. Reload the page; "Simulate phone" still works for demos. |
+| No "eyes on the road" / phone warning in a demo | The speed is 0 km/h (treated as stopped). Move the slider above 5 km/h. |
+| Phone tile shows "phone detection off" | The YOLO model failed to load. Reload the page; "Simulate phone" still works for demos (turn on **Demo mode** in Settings). |
+| Report says "could not be saved to History" | Browser storage is full or blocked (e.g. private mode). Download the CSV / JSON now; delete old trips in History to free space. |
+| A trip is missing from History | Only the last 10 are kept, and trips are per device/browser. Clearing browser data or using private mode removes them. |
+| Report menu shows "No trip to show yet" | No trip has been saved on this device yet: Start Trip → End Trip. |
+| CSV looks like one column in Excel | Use **Data → From Text/CSV** and choose comma as the separator. |
 | Low FPS / laggy | Close other apps and tabs; keep the phone cool and charging. |
 | Page shows "connection is not private" (development only) | Expected with `npm run dev:phone`: tap **Advanced → Proceed**. The Vercel link does not show this. |
 | First load is slow | The first visit downloads the AI models (~40–50 MB). Later visits are faster. |
 
 ---
 
-## 10. Privacy and safety notes
+## 15. Privacy and safety
 
 - No video, images or personal data are uploaded. All processing happens **on your device**.
-- Settings are stored only in this browser (localStorage).
-- This is a **student research prototype**, not a certified safety device. Never rely on it instead of safe driving, and **don't operate the phone while driving**. Set it up before you start.
+- **Settings and trips** are stored only in this browser (localStorage). Only you can see them, and clearing the browser data deletes them.
+- Downloaded CSV / JSON files contain your trip readings; share them only if you want to.
+- This is a **student research prototype**, not a certified safety device. Never rely on it instead of safe driving, and **don't operate the phone while driving**. Set it up before you start, and use Start / End Trip only when safely stopped.
