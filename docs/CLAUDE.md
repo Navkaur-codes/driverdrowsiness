@@ -19,20 +19,20 @@
 DriveSafe is a **mobile-first web app** (it also runs on a laptop) with these parts:
 - **Fatigue and attention (MediaPipe):** EAR, eye closure, PERCLOS, MAR/yawning, head pose.
 - **Phone detection:** pretrained YOLO detects the phone *object*.
-- **Speed:** GPS overspeed against a user-set limit, with a slider for demos.
+- **Speed:** overspeed against a user-set limit, using a speed slider (simulated speed; phone GPS removed 07 Oct, for the time being).
 - **Decision:** a rule-based multimodal risk engine with four levels (LOW / MEDIUM / HIGH / CRITICAL).
 - **Warnings:** adaptive voice warnings.
 - **Output:** trip report, history and CSV/JSON export.
 
 **Original target:** **2026-10-04** (Phases 1–4 met it). Phase 5 done 06 Oct; Phase 6 done 06–07 Oct (only the user's real-camera run is left). The research evaluation is future work.
 
-**Positioning statement:** *"A multimodal driver safety monitoring system that combines facial landmark-based fatigue and attention analysis, pretrained object detection for phone detection, GPS-based speed monitoring, multimodal risk assessment, and adaptive voice warnings."*
+**Positioning statement:** *"A multimodal driver safety monitoring system that combines facial landmark-based fatigue and attention analysis, pretrained object detection for phone detection, speed monitoring against a user-set limit, multimodal risk assessment, and adaptive voice warnings."*
 
 ### Approved tech stack (ask the user before adding anything else)
 - **App:** React + TypeScript + Vite + Tailwind CSS + lucide-react + react-router-dom
 - **Face:** `@mediapipe/tasks-vision` FaceLandmarker
 - **Phone:** pretrained YOLO11n/YOLOv8n → ONNX (imgsz 320) → `onnxruntime-web` (WASM), class 67 "cell phone" only
-- **Speed:** Geolocation API + simulation slider
+- **Speed:** simulation slider (Geolocation/GPS removed 07 Oct, for the time being)
 - **Voice:** SpeechSynthesis + Web Audio tone
 - **Storage:** localStorage + CSV/JSON download
 - **Charts / animation:** Recharts; GSAP + @gsap/react (polish only, last)
@@ -509,6 +509,8 @@ Phase 2 viva notes will be added to [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 2"
 
 **Status:** ✅ Done (2026-10-04). The user tested it live on the laptop and the Android phone and reported that everything works.
 
+> **07 Oct 2026 — phone GPS removed (user decision, for the time being).** Speed now comes only from the speed slider; the GPS items below are kept as the record of what was built and tested in Phase 3. See Phase 6, Task 6.13.
+
 ### 3.1 Goal
 Add two new "senses", making the system **multimodal**:
 1. **Phone:** a **pretrained YOLO** model (no training) finds a *cell phone object* in the camera image. A rule combines it with MediaPipe's head direction (from Phase 2) and time to decide on a **possible phone-use event**.
@@ -528,8 +530,8 @@ Add two new "senses", making the system **multimodal**:
 | 3.2 | One-time YOLO export → ONNX, plus install `onnxruntime-web` and serve its wasm locally | `app/public/models/yolo11n.onnx`, `app/public/models/ort/`, `tools/` | ✅ |
 | 3.3 | YOLO phone detector: letterbox → infer → decode → NMS → keep class 67, throttled to ~4 Hz | `src/core/phoneDetector.ts` | ✅ (throttling is wired in 3.7) |
 | 3.4 | Phone-use rule (phone + looking down/away + ≥ 1.5 s) + "Simulate phone" demo switch | `src/core/phoneEvent.ts` | ✅ (the switch UI comes in 3.7) |
-| 3.5 | GPS speed: watchPosition, smoothing, accuracy filter, haversine distance/fallback speed, overspeed events + durations; simulation source | `src/core/speed.ts` | ✅ (real GPS to test on the phone) |
-| 3.6 | Settings: speed limit, speed source (GPS / Simulation), demo mode; saved in localStorage | `src/core/settings.ts`, `src/pages/Settings.tsx` | ✅ |
+| 3.5 | GPS speed: watchPosition, smoothing, accuracy filter, haversine distance/fallback speed, overspeed events + durations; simulation source | `src/core/speed.ts` | ✅ (real GPS to test on the phone) *(GPS part removed 07 Oct)* |
+| 3.6 | Settings: speed limit, speed source (GPS / Simulation), demo mode; saved in localStorage | `src/core/settings.ts`, `src/pages/Settings.tsx` | ✅ *(speed source removed 07 Oct)* |
 | 3.7 | Live screen: phone box on overlay, phone + speed tiles, Demo panel (speed slider + simulate phone), status chip states (PHONE / OVERSPEED) | `LiveMonitor.tsx`, `overlay.ts`, `StatusChip.tsx` | ✅ (real phone/GPS: user test) |
 | 3.8 | Test (scratch + browser + user live test on laptop & phone); update docs | `docs/*` | ✅ |
 
@@ -795,7 +797,7 @@ Phase 3 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 3" as each ta
 - **Speed context:**
   - vehicle stopped (known speed < 5 km/h) → phone and distraction points × 0.3, since checking a phone at a red light is less dangerous;
   - speed > 60 km/h → phone and distraction × 1.2;
-  - unknown speed (no GPS fix) → no change (treated as moving, the safe choice).
+  - unknown speed (no GPS fix) → no change (treated as moving, the safe choice). *(GPS removed 07 Oct: the slider always gives a speed, starting at 0 km/h.)*
 - **Combination rule:** ≥ 2 factors with severity ≥ 0.7 at the same time → at least **CRITICAL**.
 
 **Step 4 — Level:**
@@ -895,7 +897,7 @@ Phase 3 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 3" as each ta
     - Extras:
       - phone only visible → 15 LOW;
       - looking away at 90 km/h → 48;
-      - GPS unknown → no speed factor (40);
+      - GPS unknown → no speed factor (40) *(GPS removed 07 Oct)*;
       - combination rule: drowsy 0.75 + distraction 0.8 → CRITICAL;
       - repeated-distraction bonus → 21.3 pts;
       - everything at once → capped at 100.
@@ -968,7 +970,7 @@ Phase 3 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 3" as each ta
   - **Observations for the user (not changed):**
     1. **Warnings while stopped → fixed (the user decided "at red light no warning", 2026-10-04):**
        - In `activeWarningTypes()`, `stopped = speedKmh !== null && speedKmh < STOPPED_SPEED_KMH`, and `phone` / `distraction` are only active if `!stopped`.
-       - Unknown speed (no GPS fix) counts as moving (safe side). Drowsy, overspeed, critical and mild are unchanged.
+       - Unknown speed (no GPS fix) counts as moving (safe side). Drowsy, overspeed, critical and mild are unchanged. *(GPS removed 07 Oct: the slider always gives a speed.)*
        - **Verified:** 6 new scratch checks pass (23/23 total):
          - 0 km/h + looking away → silent; 0 km/h + phone → silent; 4 km/h + phone → silent;
          - 30 km/h + looking away → warned; speed unknown + looking away → warned;
@@ -1021,7 +1023,7 @@ Phase 4 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 4".
 - **First visit downloads ~40–50 MB** (models + runtimes); later visits use the browser cache.
 - Vite also bundles an unused second copy of the ORT `.wasm` into `dist/assets` (+14 MB). **Fixed in Phase 6 Task 6.3** (a build step in `vite.config.ts` removes it).
 - The build prints a "chunk > 500 kB" size warning (JS is 168 kB gzipped). Not an error.
-- A deployed HTTPS URL removes the self-signed certificate warning, so camera and GPS work directly on phones.
+- A deployed HTTPS URL removes the self-signed certificate warning, so camera and GPS work directly on phones. *(GPS removed 07 Oct; now this applies to the camera only.)*
 
 **Not verified (user):** the actual Vercel deployment and opening the live URL on laptop + phone.
 
@@ -1053,7 +1055,7 @@ Phase 4 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 4".
 **a) What is recorded**
 - **Samples (time series)**, once per `LOG_INTERVAL_MS`: time (s since start), EAR, MAR, eyes-closed s, PERCLOS, yawning, yaw, pitch, attention, phone visible, phone use, speed, overspeed, risk score, risk level, top factor.
 - **Events** (exact times, detected from the signals): `eye_closure`, `drowsiness`, `yawn`, `distraction`, `phone_use`, `overspeed`, and `warning` (with its message). Each has start time, end time / duration, speed at start, and the maximum risk score during it.
-- **Trip**: id, start/end date, settings used (speed limit, speed source), the calibration result, samples, events, summary.
+- **Trip**: id, start/end date, settings used (speed limit, speed source), the calibration result, samples, events, summary. *(Speed source removed 07 Oct; older saved trips may still contain it, and it is ignored.)*
 
 **b) Event definitions (so every report number is clear)**
 | Report line | Counted when |
@@ -1225,7 +1227,7 @@ Phase 4 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 4".
     - Dark-theme axis/grid/tooltip; animations off.
   - **`pages/TripReport.tsx`** (replaces the placeholder):
     - **Choosing the trip (`useTrip`):** router `state.trip` (just ended; works even if it wasn't saved) → else `getTrip(id)` for `/report/:id` → else `loadTrips()[0]` (latest) for `/report` → else an empty state with "Go to Live".
-    - **Header:** date/time · duration · speed limit (GPS/simulated) + **CSV** / **JSON** download buttons.
+    - **Header:** date/time · duration · speed limit (GPS/simulated) + **CSV** / **JSON** download buttons. *(The "(GPS / simulated speed)" label was removed 07 Oct, Task 6.13.)*
     - An amber notice if `saved === false`.
     - **Safety score** card: big number coloured ≥ 80 green / ≥ 50 amber / else red, with the formula line "100 − average risk X − event penalties Y". Plus Main risk factor + Attention score tiles.
     - A **time-at-risk-level** stacked bar + legend.
@@ -1292,6 +1294,7 @@ Order approved by the user on 2026-10-06: **fixes → GSAP → test → docs**.
 | 6.10b | *(added by the user, 2026-10-07)* Settings: **keep screen on** (Wake Lock), **Your data** card (count, export all, delete all), **speed-limit quick buttons**, balanced two columns | `core/wakeLock.ts` (new), `settings.ts`, `tripStore.ts`, `LiveMonitor.tsx`, `Settings.tsx` | ✅ |
 | 6.11 | Final check of VIVA_NOTES / USER_GUIDE / progress against the real code; deployment-readiness check (build, `vercel.json`) | `docs/*` | ✅ (07 Oct) |
 | 6.12 | *(user-reported, 2026-10-07)* Bug fixes: warnings repeat per new episode; blinks ignored (drowsy points + PERCLOS); eyes / head direction not judged during calibration; eyes not judged with the head turned > 25°. Checked, kept: red-light rule, PERCLOS-based "Main risk" | `warnings.ts`, `riskEngine.ts`, `ear.ts`, `config.ts`, `LiveMonitor.tsx` | ✅ (real-camera check: user) |
+| 6.13 | *(user decision, 2026-10-07)* Remove phone GPS for the time being; speed slider only | `speed.ts`, `config.ts`, `settings.ts`, `signals.ts`, `trip.ts`, `LiveMonitor.tsx`, `Settings.tsx`, `TripReport.tsx`, `Home.tsx` | ✅ |
 
 ### 6.3 Key technical decisions *(planned)*
 - **GSAP is polish only** (approved stack, 2026-10-03). Animations change only CSS `transform` / `opacity` (cheap for the browser) and never touch the detection loop or `DriverSignals`.
@@ -1361,7 +1364,7 @@ Order approved by the user on 2026-10-06: **fixes → GSAP → test → docs**.
     - `detectDriverFace(tracker, video, ts, seat)` now takes the seat; `LiveMonitor.tsx` passes `settings.driverSeat`.
   - **Live:** the status line now ends with "driver: right seat / left seat / closest face".
   - **`Settings.tsx`:**
-    - Laptop: two columns with small section titles: **Driving** (speed limit, speed source, driver's seat) | **Warnings and demo** (voice warnings + test, demo mode). Phone: one column.
+    - Laptop: two columns with small section titles: **Driving** (speed limit, speed source, driver's seat) | **Warnings and demo** (voice warnings + test, demo mode). Phone: one column. *(Speed source card removed 07 Oct, Task 6.13.)*
     - New Driver's seat card with 3 options (Right seat, Left seat, Auto).
     - `SourceButton` was renamed **`OptionButton`** because it is now used for two settings. It got `aria-pressed`, and its subtitle is white/70 when selected (before: grey text on the black selected button was hard to read).
   - **`CONFIG.MAX_FACES` 2 → 3** (user decision, 2026-10-06, after this task): driver + front passenger + one more (e.g. back seat), so a third person cannot push the driver out of MediaPipe's results. It costs a little speed with several faces in view. **Verified:** the face model loads with 3 ("face model ready", no errors), `tsc`/lint/build clean. **Not verified (user):** FPS on the real phone with 2–3 people in view.
@@ -1495,7 +1498,7 @@ Order approved by the user on 2026-10-06: **fixes → GSAP → test → docs**.
   - **Keep screen on — new `core/wakeLock.ts`:** `wakeLockSupported()` and `keepScreenOn()` → requests `navigator.wakeLock.request('screen')` and **requests it again on `visibilitychange` → visible** (the browser drops the lock when the page is hidden); returns a stop function (releases, removes the listener). A refused request is ignored (monitoring continues). `settings.ts`: `keepScreenOn: boolean`, default **true**. `LiveMonitor.tsx`: `useEffect(() => settings.keepScreenOn ? keepScreenOn() : undefined)` — only while the Live page is open. Browser API, no package.
   - **Your data — `tripStore.ts`:** `deleteAllTrips()`, `tripsStorageKb()`, `allTripsToJson(trips)`, `allTripsFileName()` (`drivesafe-all-trips-YYYY-MM-DD.json`). Settings card: "N of 10 trips saved · about X kB · stored only in this browser", **Export all trips (JSON)** and **Delete all trips** (confirm "Delete all N saved trips? This cannot be undone."); both disabled when there are none.
   - **Speed-limit quick buttons:** 40 / 60 / 80 / 100 (`SPEED_PRESETS`), the current one solid black (`aria-pressed`); kept in one group so on a phone all four wrap to the next line together.
-  - **Layout:** left **Driving** (speed limit, speed source, driver's seat) | right **Warnings, screen and data** (voice warnings, keep screen on, demo mode, your data). New small `SwitchCard` component for the two on/off cards.
+  - **Layout:** left **Driving** (speed limit, speed source, driver's seat) | right **Warnings, screen and data** (voice warnings, keep screen on, demo mode, your data). New small `SwitchCard` component for the two on/off cards. *(Speed source card removed later on 07 Oct, Task 6.13.)*
   - **Verified (headless Chrome via DevTools Protocol, temporary profile, 2 example trips made by the app's own code):** columns **517 / 512 px** (before 490 / 220); quick button 80 → saved 80, box 80, only "80" pressed; Export all → `drivesafe-all-trips-2026-10-07.json`, `application/json`, 2 trips with samples, same ids/order as storage; Delete all → Cancel keeps 2, OK → storage empty, "0 of 10", both buttons disabled; Live with the setting on → wake-lock `screen` request granted (request → release → request = React StrictMode in dev; held at the end); setting off → **no** request; phone 390 px: no sideways scroll, quick buttons on their own line (screenshot). `tsc`, lint and build clean. `06-settings-laptop.png` retaken.
   - **Not verified (user):** that the phone screen really stays on during a trip on the real phone.
   - **Verified:**
@@ -1556,6 +1559,21 @@ Order approved by the user on 2026-10-06: **fixes → GSAP → test → docs**.
   - **Fix:** `PHONE_HOLD_MS: 1000` — `LiveMonitor.tsx` keeps `lastPhoneSeenAt`; a phone seen in the last second still counts as visible. Simulation with the hold: 60 % → 1.5 s, 40 % → 2.0 s (laptop) / 2.3 s (phone). `PHONE_CONFIDENCE` 0.4 → **0.25**. The phone box drawing still shows only the latest YOLO result.
   - **False-alarm check:** official Ultralytics (`tools/yolo-venv`) with our `yolo11n.onnx`, imgsz 320, conf 0.25, on `bus.jpg` and `zidane.jpg` → no "cell phone" (other objects normal). A false phone alone gives no warning (phone use also needs looking away ≥ 1.5 s); "phone visible" adds at most 15 risk points (LOW).
   - **Not changed (options for later):** bigger model input (imgsz 480/640: sees far phones better but ~2–4× slower per run), multi-threaded ONNX Runtime (needs cross-origin-isolation headers on the dev server and Vercel), a phone-specific trained model (future work). Build + lint clean. **Not verified (user):** a real phone, tilted and at 1–1.5 m, on laptop and phone.
+
+- **Task 6.13 ✅ (user decision, 2026-10-07): phone GPS removed for the time being; speed comes only from the speed slider.**
+  - **Files changed:** `core/speed.ts`, `core/config.ts`, `core/settings.ts`, `core/signals.ts`, `core/trip.ts`, `core/warnings.ts` (comment only), `pages/LiveMonitor.tsx`, `pages/Settings.tsx`, `pages/TripReport.tsx`, `pages/Home.tsx`, `vite.config.ts` (comment only).
+  - **Removed:** `speed.ts` Part 1 (`startGpsWatch` with `navigator.geolocation.watchPosition`, `haversineKm`, the accuracy filter and smoothing); config `GPS_MAX_ACCURACY_M` and `SPEED_SMOOTHING_SAMPLES`; the `SpeedSource` type and the `speedSource` / `gpsStatus` fields in `signals.ts`; `settings.speedSource` and its touch-device default; `Trip.settings.speedSource` (older saved trips may still contain it; it is ignored); `gpsRef` and the GPS `useEffect` in `LiveMonitor.tsx`; the "Speed source" card in Settings (with its MapPin / SlidersHorizontal icons); the "(GPS / simulated speed)" label in the Trip Report header.
+  - **Changed:** the Live "Demo controls" panel is now **always shown** with the speed slider (0–160 km/h, starts at 0); "Simulate phone detected" still appears only with Demo mode on. Settings cards: Speed limit (+ quick buttons), Driver's seat, Voice warnings, Keep screen on, Demo mode, Your data. Home speed card: "Simulated speed compared with your speed limit.", tech line "speed slider · limit + 5 km/h · 3 s". `vite.config.ts` comment: phones only allow the camera on HTTPS.
+  - **Unchanged:** `createSpeedMonitor` (overspeed = > limit + 5 km/h for ≥ 3 s, distance, average/max speed), the risk engine speed context and the red-light rule (speed < 5 km/h) — all now driven by the slider.
+  - **Verified:** `npm run build` (tsc + vite) and `npm run lint` clean. In the browser: Settings shows Speed limit / Driver's seat / Your data with no speed-source option, even when old saved settings contain `speedSource: 'gps'`; Live shows the slider with Demo mode off, Simulate phone hidden, Speed tile hint "limit 60 · simulated", no "GPS" text; the real `speed.ts` module exports only `createSpeedMonitor`; slider 90 with limit 60 → overspeed after 3.0 s, 1 event, distance 0.149 km in 6 s.
+  - **Not verified (user):** the change on the real laptop and phone.
+- **Settings card evenness (2026-10-07, user request: "manage card evenness, move trip history to the left"):** after the GPS removal the columns were 361 px (left) vs 512 px (right). The "Your data" card (saved trips) moved to the end of the left column; titles now **Driving and data** | **Warnings and screen**. The grid no longer uses `md:items-start`, so both columns get the row height, and the right column has `md:[&>*:not(:first-child)]:flex-1`, so its 3 cards share the extra space. **Verified (1280×800):** both columns 158–659 px; right cards 150 / 150 / 150 px; phone 375 px: one column, natural heights, no sideways scroll. Build + lint clean.
+
+- **Trip Report → PDF export (2026-10-07, user request; user chose browser print over jsPDF + html2canvas):**
+  - **`TripReport.tsx`:** a **PDF** button (lucide `FileText`) before CSV / JSON; `exportPdf(trip)` sets `document.title` to `tripFileName(trip, 'pdf')` without `.pdf` (Chrome uses the title as the suggested file name), restores it on `afterprint`, calls `window.print()`. A print-only header line (`hidden print:block`); the button group is `print:hidden`. A `beforeprint` listener runs `gsap.globalTimeline.getChildren(true, true, false).forEach(t => t.progress(1))` so the count-up / score-ring animations end first (also for Ctrl+P). `tripStore.tripFileName` accepts `'pdf'`. `NavBar.tsx`: `print:hidden`.
+  - **`index.css` `@media print`:** A4, 12 mm margins; white background + `print-color-adjust: exact`; `main` without padding / max-width; grid items `min-width: 0`; `break-inside: avoid` on the report cards; charts: `.recharts-responsive-container > div` gets `width: 100%; height: auto` (Recharts wraps each chart in a **0 × 0 px** measuring box — capping the chart at 100 % of that box made it 0 px = blank), `.recharts-wrapper` and its SVG `max-width: 100%; height: auto` (the SVG has a viewBox, so it scales down).
+  - **Found while testing (headless Chrome `--print-to-pdf` of an example trip made with the app's own logger → `summarizeTrip` → `saveTrip`):** (1) numbers printed as 0 (count-up not finished) → beforeprint fix; (2) right edge cut off — charts keep the pixel width measured on screen (1080 px) and are not redrawn for paper → CSS fit; (3) first CSS attempts printed blank charts (the 0 × 0 box) → fixed as above; (4) giving the page paper width before printing so the charts redraw was tried and dropped (the charts did not redraw within 300 ms, and the screen layout at that width still differs from the print layout); (5) `width: 100%` (scaling small charts up) made them twice as tall and overlap → kept `max-width` only, so the two small charts print at their screen size.
+  - **Verified:** final print = 2 pages; page 1 safety score 63, all statistics and event counts; page 2 the 3 charts drawn and inside the page, timeline; equal 34/35 pt margins; on screen: buttons PDF / CSV / JSON, menu visible, print header hidden, chart boxes unchanged; the PDF button suggests `drivesafe-trip-2026-10-07-2236` and restores the title. Build + lint clean. Test pages and the 2 example trips removed. **Not verified (user):** the print window on the real laptop and Android phone.
 
 - **Push readiness re-check (2026-10-07, user asked "is it ready to push / deploy?"):** `.gitignore` already excluded the heavy, unneeded folders (`tools/` 1.0 GB Python venv + PyTorch model, `node_modules/` 383 MB, `dist/` 51 MB, `.claude/`). Added preventive rules: `*.tsbuildinfo`, `.vite/`, `coverage/`, `.env` / `.env.*`, `__pycache__/`, `*.pyc`, `venv/`, `.venv/`, `*.pt`, plus a note that `app/public/models/` (~51 MB) must stay committed (YOLO has no internet fallback). Upload = **76 files, ~53 MB**, largest 13.6 MB. A fresh copy of exactly those files: `npm ci` (0 vulnerabilities) + build + lint pass, `dist/models` complete. Remote `origin` = github.com/Navkaur-codes/driverdrowsiness, branch `main`. Claude did not commit or push.
 

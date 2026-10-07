@@ -8,7 +8,7 @@ import { gsap, useGSAP, whenMotionAllowed } from '../animations/motion'
 const features = [
   { icon: Eye, title: 'Fatigue & attention', text: 'Eye closure, yawning and head direction using MediaPipe.', tech: 'EAR · PERCLOS · MAR · head pose' },
   { icon: Smartphone, title: 'Phone detection', text: 'Pretrained YOLO spots a phone while you look away.', tech: 'YOLO11n · ONNX · on device' },
-  { icon: Gauge, title: 'Speed monitoring', text: 'GPS speed compared with your speed limit.', tech: 'GPS · limit + 5 km/h · 3 s' },
+  { icon: Gauge, title: 'Speed monitoring', text: 'Simulated speed compared with your speed limit.', tech: 'speed slider · limit + 5 km/h · 3 s' },
   { icon: ShieldAlert, title: 'Risk & warnings', text: 'One combined risk level with voice warnings.', tech: 'LOW → CRITICAL · voice' },
 ]
 

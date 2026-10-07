@@ -1,6 +1,6 @@
 // Data types for a recorded trip (Phase 5).
 // A trip = settings used + time series (samples) + events + totals collected while driving + summary.
-import type { AttentionState, CalibrationState, RiskFactor, RiskLevel, SpeedSource } from './signals'
+import type { AttentionState, CalibrationState, RiskFactor, RiskLevel } from './signals'
 
 // Events counted in the report (each has a safety penalty in config.ts)
 export type CountedEventType = 'eye_closure' | 'drowsiness' | 'yawn' | 'distraction' | 'phone_use' | 'overspeed'
@@ -74,7 +74,7 @@ export type Trip = {
   id: string
   startedAt: string // ISO date-time
   endedAt: string
-  settings: { speedLimitKmh: number; speedSource: SpeedSource }
+  settings: { speedLimitKmh: number } // older saved trips may also contain speedSource (ignored)
   calibration: { state: CalibrationState; earThreshold: number; marThreshold: number }
   samples: TripSample[]
   events: TripEvent[]

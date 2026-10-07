@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { Download, FileJson, ShieldCheck, AlertTriangle } from 'lucide-react'
+import { Download, FileJson, FileText, ShieldCheck, AlertTriangle } from 'lucide-react'
 import MetricTile from '../components/MetricTile'
 import { RiskChart, EventChart, EarMarChart } from '../components/TripCharts'
 import { getTrip, loadTrips, tripToCsv, tripToJson, tripFileName, downloadFile } from '../core/tripStore'
@@ -93,6 +93,14 @@ function TripReport() {
     { scope: pageRef },
   )
 
+  // Printing / "Save as PDF" (PDF button or Ctrl+P) while the numbers are still counting up:
+  // finish every running animation first, so the real values are printed (not 0 or a value in between).
+  useEffect(() => {
+    const finishAnimations = () => gsap.globalTimeline.getChildren(true, true, false).forEach((tween) => tween.progress(1))
+    window.addEventListener('beforeprint', finishAnimations)
+    return () => window.removeEventListener('beforeprint', finishAnimations)
+  }, [])
+
   if (!trip) {
     return (
       <section className="flex flex-col gap-3">
@@ -108,18 +116,37 @@ function TripReport() {
   const s = trip.summary
   const problemEvents = trip.events.filter((e) => e.type !== 'warning')
 
+  // PDF: the browser's own print window ("Save as PDF"), using the print layout in index.css (no extra library).
+  // The page title is used as the suggested file name, so it is set to the trip's name while printing.
+  function exportPdf(trip: Trip) {
+    const previousTitle = document.title
+    document.title = tripFileName(trip, 'pdf').replace(/\.pdf$/, '')
+    window.addEventListener('afterprint', () => (document.title = previousTitle), { once: true })
+    window.print()
+  }
+
   return (
     <section ref={pageRef} className="flex flex-col gap-4">
+      {/* Shown only on paper / in the PDF */}
+      <p className="hidden border-b border-line pb-2 text-sm text-muted print:block">
+        <b className="text-ink">DriveSafe</b> — Driver Drowsiness Detection System 2.0
+      </p>
+
       {/* Title + export */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-ink">Trip Report</h1>
           <p className="text-sm text-muted">
-            {formatDateTime(trip.startedAt)} · {formatDuration(s.durationSeconds)} · speed limit {trip.settings.speedLimitKmh} km/h (
-            {trip.settings.speedSource === 'gps' ? 'GPS' : 'simulated speed'})
+            {formatDateTime(trip.startedAt)} · {formatDuration(s.durationSeconds)} · speed limit {trip.settings.speedLimitKmh} km/h
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 print:hidden">
+          <button
+            onClick={() => exportPdf(trip)}
+            className="flex items-center gap-2 rounded-md bg-sunk px-3 py-2 text-sm text-ink hover:bg-line"
+          >
+            <FileText size={16} /> PDF
+          </button>
           <button
             onClick={() => downloadFile(tripFileName(trip, 'csv'), tripToCsv(trip), 'text/csv')}
             className="flex items-center gap-2 rounded-md bg-sunk px-3 py-2 text-sm text-ink hover:bg-line"

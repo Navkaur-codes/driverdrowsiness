@@ -14,7 +14,7 @@ const links = [
 // Laptop (md and wider): normal bar at the top.
 function NavBar() {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-paper/95 backdrop-blur md:static md:border-t-0 md:border-b">
+    <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-paper/95 backdrop-blur md:static md:border-t-0 md:border-b print:hidden">
       <div className="mx-auto flex max-w-6xl items-center md:gap-1 md:px-6 md:py-3">
         {/* Wordmark: a small road-sign square + the name and subline */}
         <span className="hidden items-center gap-2.5 text-ink md:mr-auto md:flex">

@@ -36,3 +36,49 @@ body {
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
+
+/*
+  Print / "Save as PDF" layout (Trip Report → PDF button). The menu bar and buttons use Tailwind's print:hidden.
+*/
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  body {
+    background: #ffffff;
+    /* keep the risk colours, score ring and level bars on paper */
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  main {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  /* Charts keep the pixel width they measured on screen (e.g. 1080 px) and are not redrawn for paper.
+     Cap them at the card width and let the drawing scale down (the SVG has a viewBox).
+     The chart library wraps each chart in a 0 x 0 px box (its measuring trick), so that box must take the
+     card width too — otherwise "at most 100 %" means 0 px and the chart disappears. */
+  .recharts-responsive-container > div {
+    width: 100% !important;
+    height: auto !important;
+  }
+  .recharts-wrapper {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+  .recharts-wrapper > svg.recharts-surface {
+    max-width: 100%;
+    height: auto;
+  }
+  /* Grid columns may shrink below their content's screen width */
+  main section .grid > * {
+    min-width: 0;
+  }
+  /* Don't cut a card or chart in half between two pages */
+  main section > div,
+  main section > div > div {
+    break-inside: avoid;
+  }
+}
+

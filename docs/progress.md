@@ -14,13 +14,13 @@ For the major project I am turning it into **DriveSafe — Driver Drowsiness Det
 1. Checks for **drowsiness** (eyes closing, yawning).
 2. Checks whether the driver is **looking at the road** (head direction).
 3. Uses **YOLO** to see if a **mobile phone** is in view while the driver looks down.
-4. Uses **GPS** to check for **overspeeding**.
+4. Checks for **overspeeding** using a **speed slider** (simulated speed; phone GPS removed for now, 07 Oct).
 5. Combines all of this into one **risk level** (LOW / MEDIUM / HIGH / CRITICAL) and **speaks a warning** that fits the situation.
 
 After the trip it shows a **safety report**.
 
 **Positioning statement (use this in the presentation):**
-*"A multimodal driver safety monitoring system that combines facial landmark-based fatigue and attention analysis, pretrained object detection for phone detection, GPS-based speed monitoring, multimodal risk assessment, and adaptive voice warnings."*
+*"A multimodal driver safety monitoring system that combines facial landmark-based fatigue and attention analysis, pretrained object detection for phone detection, speed monitoring against a user-set limit, multimodal risk assessment, and adaptive voice warnings."*
 
 **Original target:** **2026-10-04** (Phases 1–4 met it). Phase 5 done 06 Oct; Phase 6 done 06–07 Oct (only the user's real-camera run is left).
 
@@ -35,7 +35,7 @@ Status key: ⬜ Not started · 🟡 In progress · ✅ Done · ⚠️ Done using
 | 0 | Planning & docs | Make the plan, this progress file and CLAUDE.md | 03 Oct, ~10 min | ✅ |
 | 1 | Foundation + camera + EAR | Create the web app, open the camera, bring the minor-project eye logic into it | 03 Oct, ~2.5 h | ✅ |
 | 2 | Yawning + head direction | Detect yawns and whether the driver is looking away from the road | 04 Oct, ~2.5 h | ✅ |
-| 3 | Phone (YOLO) + speed (GPS) | Spot a phone in the camera, read the speed and catch overspeeding | 04 Oct, ~3 h | ✅ |
+| 3 | Phone (YOLO) + speed (GPS; GPS removed 07 Oct, slider only) | Spot a phone in the camera, read the speed and catch overspeeding | 04 Oct, ~3 h | ✅ |
 | 4 | Risk engine + voice warnings | Join everything into one risk level and speak the right warning | 04 Oct, ~2 h | ✅ |
 | 5 | Trip log + report + history | Record the trip, show the safety report, save past trips, export data | 06 Oct | ✅ |
 | 6 | Animations + final testing + docs | Make the UI smooth with GSAP, test everything, prepare the viva material | 06–07 Oct | ✅ (user's real-camera run pending) |
@@ -67,7 +67,7 @@ Everything else (yawning, phone, risk, report) is built on top of this. It also 
 - [x] **Move the old code** — put `drowsyfinal.py` into the `baseline/` folder so the minor project stays safe and can be shown in the viva.
 - [x] **Create the app** — make a new React + TypeScript project with Vite (the tool that runs the website on our computer).
 - [x] **Add Tailwind CSS** — a quick way to style the pages so they look modern (first a dark look; replaced by a light "paper and ink" theme in Phase 6).
-- [x] **Turn on HTTPS for the phone** — phones only allow camera and GPS on secure (https) pages, so we add a small plugin (`basic-ssl`).
+- [x] **Turn on HTTPS for the phone** — phones only allow camera and GPS on secure (https) pages, so we add a small plugin (`basic-ssl`). *(GPS removed 07 Oct; now only the camera needs it.)*
 - [x] **Create the 5 pages (empty for now)** — Home, Live Monitoring, Trip Report, History, Settings, with a menu to move between them (bottom tab bar on phones, top bar on laptops).
 - [x] **Open the camera** (`camera.ts`) — ask permission and show the front camera like a mirror. If it fails, show a clear message with a "Try again" button. *(Error screen checked; live feed to be confirmed on laptop + phone.)*
 - [x] **Show FPS** — frames per second, which tells us how fast the app is running.
@@ -149,6 +149,8 @@ Yawning is an early sign of tiredness, before the eyes start closing. Looking aw
 
 ### Phase 3 — Phone Detection (YOLO) + Speed (GPS) ✅
 
+> **07 Oct 2026 — phone GPS removed (user decision, for the time being).** Speed now comes only from the speed slider; the GPS items below are kept as the record of what was built and tested in Phase 3.
+
 **What we are building:**
 Use a **ready-made (pretrained) YOLO model** to find a mobile phone in the camera image. Use the phone's **GPS** to read the speed and warn when it is above the limit the user sets.
 
@@ -163,13 +165,13 @@ Phone use and overspeeding are two major causes of accidents. They are also new 
 - [x] **Draw the phone box** on the camera view — orange box with "phone NN%" (the label is flipped back so it reads correctly on the mirrored video). *(To be checked with a real phone.)*
 - [x] **Phone-use rule** (`phoneEvent.ts`) — the phone is visible **AND** the driver is looking down/away **AND** this lasts ≥ 1.5 s → "possible phone use". (YOLO only finds the phone; MediaPipe tells where the driver looks; the rule combines both.) *(Checked with simulated data: phone + looking at the road = no event; looking down without a phone = no event; phone + down 2.5 s = 1 event.)*
 - [x] **"Simulate phone" switch** (demo mode) — pretend a phone is detected, so the whole warning chain can be shown even if YOLO is slow. Shown on the Live page when Demo mode is on. *(Checked in the browser: switch on + driver looking away → PHONE! and 1 phone-use event.)*
-- [x] **Read GPS speed** (`speed.ts`) — use the browser's location feature to get speed in km/h, smoothed (average of the last 5 readings) so it doesn't jump around. Inaccurate readings (worse than 50 m) are ignored. If the phone gives no speed, it is calculated from the distance between two GPS points. *(Checked with fake GPS data; real GPS to be tested on the phone.)*
-- [x] **Distance travelled** — speed × time, added up continuously (works the same for real GPS and the demo slider). Also average and max speed. *(Checked: 60 km/h for 1 minute = 1.00 km.)*
-- [x] **Settings page** — the user sets their **speed limit** (10–200 km/h, default 60), chooses the **speed source** (Phone GPS or Simulation slider; phones start on GPS, laptops on Simulation) and turns **Demo mode** on/off. Saved in the browser, so it is remembered. *(Checked: values are remembered after reload; an invalid limit is rejected.)*
+- [x] **Read GPS speed** (`speed.ts`) — use the browser's location feature to get speed in km/h, smoothed (average of the last 5 readings) so it doesn't jump around. Inaccurate readings (worse than 50 m) are ignored. If the phone gives no speed, it is calculated from the distance between two GPS points. *(Checked with fake GPS data; real GPS to be tested on the phone.)* *(removed 07 Oct)*
+- [x] **Distance travelled** — speed × time, added up continuously (works the same for real GPS and the demo slider). Also average and max speed. *(Checked: 60 km/h for 1 minute = 1.00 km.)* *(GPS part removed 07 Oct; the slider part is unchanged)*
+- [x] **Settings page** — the user sets their **speed limit** (10–200 km/h, default 60), chooses the **speed source** (Phone GPS or Simulation slider; phones start on GPS, laptops on Simulation) and turns **Demo mode** on/off. Saved in the browser, so it is remembered. *(Checked: values are remembered after reload; an invalid limit is rejected.)* *(speed source option removed 07 Oct)*
 - [x] **Overspeed rule** — speed > limit + 5 km/h for ≥ 3 seconds → overspeed event, and record how long it lasted. Also the total overspeed time. *(Checked: 64 km/h with a 60 limit = OK; 70 km/h for 5 s = 1 event.)*
-- [x] **Speed slider** (demo mode) — a laptop has no GPS, so a slider (0–160 km/h) lets us set a fake speed for testing and the demo. Shown when the speed source is Simulation. *(Checked in the browser: 80 km/h with a 60 limit → OVERSPEED after 3 s, 1 event.)*
+- [x] **Speed slider** (demo mode) — a laptop has no GPS, so a slider (0–160 km/h) lets us set a fake speed for testing and the demo. Shown when the speed source is Simulation. *(Checked in the browser: 80 km/h with a 60 limit → OVERSPEED after 3 s, 1 event.)* *(07 Oct: GPS removed — the slider is now the only speed and is always shown)*
 - [x] **Live screen update** — new tiles for Phone, Phone use, Speed, Overspeed and Distance; the status now also shows **PHONE!** and **OVERSPEED!** (priority: Drowsy > Phone > Distracted > Overspeed > Yawning).
-- [x] **Live test of Phase 3** — real phone in front of the camera, real GPS on the Android phone, note FPS with YOLO on laptop and phone. *(User tested 04 Oct on laptop and phone: everything works.)*
+- [x] **Live test of Phase 3** — real phone in front of the camera, real GPS on the Android phone, note FPS with YOLO on laptop and phone. *(User tested 04 Oct on laptop and phone: everything works.)* *(GPS removed 07 Oct)*
 
 **How we test it:**
 - Hold a phone in front of the camera → a box appears with "cell phone".
@@ -184,7 +186,7 @@ Phone use and overspeeding are two major causes of accidents. They are also new 
 **Viva talking points:**
 - "YOLO detects the phone **object**; it doesn't claim the driver is using it. The decision comes from combining YOLO with head direction and time."
 - "I used a pretrained model, so no training was needed. That keeps the system lightweight and free."
-- "GPS adds a third sense (speed), apart from the face and objects."
+- "GPS adds a third sense (speed), apart from the face and objects." *(07 Oct: GPS removed for now; speed comes from the slider, same overspeed logic.)*
 
 **Notes / what actually happened:**
 - Exported the pretrained YOLO11n to ONNX once (separate Python venv), and run it in the browser with ONNX Runtime Web (WASM-only build) about 4 times per second. Checked against the official Ultralytics Python code on a sample photo: same detections.
@@ -343,7 +345,7 @@ A smooth, professional UI makes the demo impressive. Final testing makes sure no
 
   **07 Oct — Claude's part ✅ (browser, test video without a face):** steps **5, 6, 7, 9, 10** ran as one real trip: phone → PHONE! + phone warning; overspeed → CRITICAL (with "looking away", because the test video has no face); phone + overspeed → CRITICAL 100; End Trip → saved, report matched exactly what was acted (2 phone uses, 1 overspeed of 30 s, 7 warnings), CSV (one row per second, 16 columns) and JSON downloaded, trip shown in History. No errors, no app bugs found.
 
-  **Your part (real camera — laptop, then phone).** Settings first: speed source **Simulation**, **Demo mode** on, voice on, Driver's seat as needed. On the phone, keep the screen on and the sound up.
+  **Your part (real camera — laptop, then phone).** Settings first: **Demo mode** on, voice on, Driver's seat as needed. On the phone, keep the screen on and the sound up.
 
   | Step | Do this | You should see / hear |
   |---|---|---|
@@ -365,8 +367,11 @@ A smooth, professional UI makes the demo impressive. Final testing makes sure no
   - [x] **07 Oct — phone showed DROWSY! before calibration finished** *(found by the user)*. Cause: during the 3 s calibration the eyes were judged with the fixed EAR limit 0.30 (tuned on the laptop); on a phone the camera looks up at the face, so open eyes can read below 0.30 → "closed" → DROWSY! at 1.5 s (+ a false drowsy event and warning), until the personal limit arrived at 3 s. Fix (`LiveMonitor.tsx`, 1 line): while calibrating, the eye monitor gets "no reading", so eyes are judged only after calibration. *(Checked with the real calibrator + eye monitor, open-eye EAR 0.26: before → DROWSY! at 1.5 s, 1 event; after → open throughout, 0 events, personal limit 0.20 from 3 s. Live page loads, no errors. The real phone test is for you.)*
   - [x] **07 Oct — same fix for head direction** *(user asked)*: before calibration there is no "road" head position, so on a phone below the face the raw angles read "Looking up" → DISTRACTED! at 2 s + a false distraction event. Fix (`LiveMonitor.tsx`): while calibrating, a visible face counts as looking at the road (all angles 0) for the attention check; no face still = Away; the yaw/pitch tile still shows the real angles. *(Checked with the real calibrator + headPose + attention, road pitch +28°: before → "up", DISTRACTED! at 2 s, 1 false event; after → Road, 0 events; a real 3 s look left afterwards → DISTRACTED!, 1 event; no face during calibration → Away as before.)*
   - [x] **07 Oct — head turned far left/right showed "Eyes closed" / DROWSY!** *(found by the user)*. Cause: at a large turn the far eye is hidden behind the nose; MediaPipe guesses its points, they collapse and EAR drops as if closed (the baseline `drowsyfinal.py` has the same averaged-EAR logic with no head check, so it has the same weakness; MediaPipe's settings were fine). DROWSY! also outranks DISTRACTED!. Fix: new `EYE_CHECK_MAX_YAW_DEG: 25`; beyond that turn the eyes are not judged (`LiveMonitor.tsx`), and the turn is reported as looking away. Looking down is not excluded (a drowsy head drops). *(Checked with the real modules: far left with collapsed EAR → before DROWSY! + critical warning, after DISTRACTED! + "keep your eyes on the road"; real closures facing the road, with the head down and with a 15° turn → still DROWSY!. The real camera test is for you.)*
+  - [x] **07 Oct — phone GPS removed (user decision, for the time being)**: speed now comes only from the slider, which is always shown on Live; the Speed source setting is gone. *(Checked: build + lint clean; Settings has no speed source even with old saved settings; Live shows the slider with Demo mode off; slider 90 / limit 60 → overspeed after 3 s.)*
 - [x] **README** — how to install and run: requirements, all commands, first run, indoor demo, Vercel, folder structure, with screenshots at the top.
 - [x] **Architecture diagram + screenshots** in `docs/` — new [ARCHITECTURE.md](ARCHITECTURE.md) with two diagrams (whole system; trip data flow), the 10 steps that run on every video frame, a folder map and the design rules. Picture versions for slides and 6 app screenshots (Home, Live laptop + phone, Report, History, Settings) are in `docs/screenshots/`. *(The Live screenshots show Chrome's test video; you can replace them with your real face for the presentation.)*
+- [x] **Trip Report → PDF export** *(user request, 07 Oct)* — a **PDF** button next to CSV / JSON opens the browser's print window ("Save as PDF"; suggested file name `drivesafe-trip-YYYY-MM-DD-HHMM`). Print layout: menu and buttons hidden, a "DriveSafe — Driver Drowsiness Detection System 2.0" header, white A4 page with 12 mm margins, colours kept, cards not split, charts fitted to the page; count-up animations finished before printing. *(Checked by printing an example trip with headless Chrome: real numbers (safety 63), 2 pages, equal margins, all 3 charts drawn and inside the page; the on-screen report is unchanged. Printing from the real browser/phone is for you to try.)*
+- [x] **Objective 1 literature analysis PDF** *(user request, 07 Oct)* — [Objective1_Literature_Analysis.pdf](Objective1_Literature_Analysis.pdf) (6 pages): analysis of Soukupová & Čech 2016 (EAR blink detection), Lugaresi et al. 2019 (MediaPipe) and Zhou et al. 2022 (MobileYOLO — an object-detection paper for autonomous driving, not drowsiness) + the minor project; 19 limitations with what DriveSafe does (solved / partly / open); viva answer in simple and technical language.
 - [x] **Viva guide PDF** *(user request, 07 Oct)* — [DriveSafe_Viva_Guide.pdf](DriveSafe_Viva_Guide.pdf) (9 pages): the project in one minute, minor vs major, tech stack, architecture diagram + the 10 per-frame steps, every module with its formulas, risk engine with examples, warnings, trip report and safety score, design decisions, tests and bugs fixed, limitations, 16 likely viva questions, key-numbers cheat sheet. All numbers taken from `config.ts`. *(If the code changes, the PDF must be regenerated; it is not updated automatically.)*
 - [x] **Final check of VIVA_NOTES, USER_GUIDE, progress, README and ARCHITECTURE against the real code** — 3 reviews found no code bugs; ~50 outdated doc statements fixed (07 Oct).
 - [x] **Ready for Vercel** — clean install + build of exactly the files that would be uploaded passed (75 files, 52 MB, largest 13.6 MB). **Before pushing, add and commit all new files** (several are untracked). *(The user uploads to GitHub and deploys to Vercel themselves.)*
@@ -411,7 +416,7 @@ The full 10-step demo works from start to finish on both the laptop and the phon
 | Tiredness | EAR, fixed 0.3, 15 frames | EAR + time-based closure + PERCLOS + yawning (MAR), personal calibration |
 | Attention | — | Head direction → looking away detection |
 | Phone | — | Pretrained YOLO finds the phone + head direction + time rule |
-| Speed | — | GPS speed + user's speed limit → overspeed |
+| Speed | — | Speed slider (simulated speed; phone GPS removed 07 Oct) + user's speed limit → overspeed |
 | Driver choice | LEFT/RIGHT typed at start | Driver's seat setting (Right / Left / Auto = closest face) |
 | Decision | One rule | Multimodal risk engine (LOW / MEDIUM / HIGH / CRITICAL) |
 | Warning | Same beep every time | Voice messages that depend on the problem, with cooldown, escalation and no nagging at a red light |
@@ -462,6 +467,9 @@ The full 10-step demo works from start to finish on both the laptop and the phon
 | 2026-10-07 | **Kept: PERCLOS adds drowsy risk at any level** (not only from 15 %), so after an eye closure "Main risk" can stay Drowsiness for up to 60 s | User decision after a check: status label and voice warnings were balanced (1 closure + 6 glances + 1 phone → 1 / 6 / 1 warnings); only "Main risk" favoured drowsiness (one 2 s closure outweighed six 3 s glances). Option "PERCLOS counts only from 15 %" was offered and not chosen |
 | 2026-10-07 | **Renamed "DriveSafe AI" → "DriveSafe"** with the subline **"Driver Drowsiness Detection System 2.0"** (browser tab title, menu-bar wordmark, Home text, all docs). The small orange "Driver safety monitor" label above the Home headline was removed (user request) so the headline starts at the top | User request: shows the link to the minor project (drowsiness detection, version 2) |
 | 2026-10-07 | **Phone: 1 s hold after each detection (`PHONE_HOLD_MS`) + confidence 0.4 → 0.25** | User report: phone use was slow / tilted or far phones missed. One missed YOLO run restarted the timer; 0.25 is YOLO's default. Bigger input / multi-threading not done (slower or needs server headers) |
+| 2026-10-07 | **Phone GPS removed for the time being; speed comes only from the speed slider** (Speed source setting, GPS reading, accuracy filter, smoothing and haversine fallback removed; the slider is always shown on Live) | User decision. Overspeed, risk engine speed context and the red-light rule are unchanged and now use the slider |
+| 2026-10-07 | **Settings: "Your data" moved to the left column**; columns renamed "Driving and data" / "Warnings and screen"; both end at the same height (the right-hand cards share the extra space) | User request after the GPS removal left the left column short (361 vs 512 px). Now both 158–659 px at 1280 px |
+| 2026-10-07 | **Trip Report → PDF** via the browser's print window ("Save as PDF") + a print layout in `index.css`; no PDF library | User request; user chose this over jsPDF + html2canvas (a new ~400 kB dependency, charts as pictures) |
 | 2026-10-07 | Settings: **Your data** card (export all / delete all trips) + **quick speed buttons** 40 / 60 / 80 / 100 | User request: useful features and balanced Settings columns |
 
 ---
@@ -478,6 +486,7 @@ The full 10-step demo works from start to finish on both the laptop and the phon
 - Combine hand tracking with phone detection.
 - Better gaze (eye direction) estimation.
 - An ML-based risk prediction model and personalised models.
+- Phone GPS speed (built in Phase 3, removed for now) — add back.
 - Automatic road speed-limit detection from maps.
 - Performance optimisations (Web Workers, WebGPU).
 - Move MediaPipe / YOLO to a Web Worker (model start-up blocks the page ~0.3 s).
@@ -489,4 +498,4 @@ The full 10-step demo works from start to finish on both the laptop and the phon
 
 ## 7. Next chat should start with:
 
-> **"Read CLAUDE.md, docs/progress.md and docs/CLAUDE.md (Phase 6 section). Phases 0–5 are done and tested. Phase 6: tasks 6.1–6.11 are done (incl. the user-added 6.1b / 6.1c / 6.10b); remaining: the user's real-camera demo run (checklist in progress.md, Phase 6) and fixing any bugs it finds. On 07 Oct six user-reported bugs were fixed (warnings repeating, blinks, calibration on the phone, head turned far) — see Phase 6 "Fix bugs"; they still need the user's real-camera check (laptop + phone). Before pushing, the user must add and commit all new files (several are untracked). Never commit or push to git."**
+> **"Read CLAUDE.md, docs/progress.md and docs/CLAUDE.md (Phase 6 section). Phases 0–5 are done and tested. Phase 6: tasks 6.1–6.11 are done (incl. the user-added 6.1b / 6.1c / 6.10b); remaining: the user's real-camera demo run (checklist in progress.md, Phase 6) and fixing any bugs it finds. On 07 Oct six user-reported bugs were fixed (warnings repeating, blinks, calibration on the phone, head turned far) — see Phase 6 "Fix bugs"; they still need the user's real-camera check (laptop + phone). On 07 Oct phone GPS was removed for the time being; speed now comes only from the speed slider. Before pushing, the user must add and commit all new files (several are untracked). Never commit or push to git."**

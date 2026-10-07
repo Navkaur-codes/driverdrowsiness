@@ -83,7 +83,7 @@ export const CONFIG = {
   // Phone visible + driver looking away/down continuously this long = 1 possible phone-use event.
   PHONE_USE_SECONDS: 1.5,
 
-  // ---------- Phase 3: Speed (GPS) ----------
+  // ---------- Phase 3: Speed (simulated with the speed slider) ----------
 
   // Default speed limit set by the user (changeable in Settings).
   DEFAULT_SPEED_LIMIT_KMH: 60,
@@ -91,10 +91,6 @@ export const CONFIG = {
   OVERSPEED_TOLERANCE_KMH: 5,
   // Above limit + tolerance continuously this long = 1 overspeed event.
   OVERSPEED_SECONDS: 3,
-  // Ignore GPS readings less accurate than this (metres).
-  GPS_MAX_ACCURACY_M: 50,
-  // Speed shown = average of the last N readings (smooths GPS jumps).
-  SPEED_SMOOTHING_SAMPLES: 5,
 
   // ---------- Phase 4: Risk engine ----------
 

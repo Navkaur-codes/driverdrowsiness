@@ -2,6 +2,8 @@
 
 **Driver Drowsiness Detection System 2.0** *(renamed from "DriveSafe AI" on 2026-10-07)*
 
+> **Note (07 Oct 2026):** this is the original approved plan. Phone GPS speed was built in Phase 3 but **removed on 07 Oct for the time being** (user decision); speed now comes only from the speed slider. GPS-specific rows below are marked *(removed 07 Oct)*. Current state: [progress.md](progress.md).
+
 ## Context
 The minor project, `D:\driverdrowsiness\drowsyfinal.py`, is a desktop Python script:
 - **Stack:** Python + OpenCV + MediaPipe Face Mesh.
@@ -17,7 +19,7 @@ The major project is the **natural evolution** of this baseline into a multimoda
 - The app only logs data (CSV/JSON), so research can start later without code changes.
 - Reliability and completion come before extras.
 
-**Positioning statement:** *"A multimodal driver safety monitoring system that combines facial landmark-based fatigue and attention analysis, pretrained object detection for phone detection, GPS-based speed monitoring, multimodal risk assessment, and adaptive voice warnings."*
+**Positioning statement:** *"A multimodal driver safety monitoring system that combines facial landmark-based fatigue and attention analysis, pretrained object detection for phone detection, GPS-based speed monitoring, multimodal risk assessment, and adaptive voice warnings."* *(07 Oct: "GPS-based speed monitoring" is now "speed monitoring against a user-set limit".)*
 
 None of the components is claimed to be novel. The contribution is the **integration of multiple indicators into one transparent risk engine, plus adaptive warnings**. A formal evaluation against the EAR baseline is future work.
 
@@ -27,7 +29,7 @@ None of the components is claimed to be novel. The contribution is the **integra
 - A **responsive web app** that runs in Chrome/Edge on an Android phone (dashboard mount) and on a laptop (webcam). All processing happens on the device and no video is uploaded.
 - **MediaPipe stays the facial backbone**, used for EAR, eye closure, MAR, yawning, head pose and attention.
 - A **pretrained YOLO** model detects the "cell phone" object only. There is no training.
-- **GPS speed** is compared against a **user-configured speed limit** for overspeed detection. A **simulated speed slider** covers the laptop and indoor demos.
+- **GPS speed** is compared against a **user-configured speed limit** for overspeed detection. A **simulated speed slider** covers the laptop and indoor demos. *(GPS removed 07 Oct; slider only.)*
 - A **transparent rule-based multimodal risk engine** outputs LOW / MEDIUM / HIGH / CRITICAL.
 - **Adaptive voice warnings** with cooldowns replace the fixed beep.
 - Live dashboard, trip report, trip history, and **CSV/JSON log export**.
@@ -80,10 +82,10 @@ None of the components is claimed to be novel. The contribution is the **integra
 | Charts | **Recharts** | Trip report / history |
 | Face analysis | **@mediapipe/tasks-vision FaceLandmarker** | Web version of the same Face Mesh landmarks as the minor project, plus the facial transformation matrix used for head pose |
 | Object detection | **Ultralytics YOLO11n (or YOLOv8n), pretrained on COCO → exported once to ONNX (imgsz 320)**, run with **onnxruntime-web (WASM)** | Runs on the main thread, throttled to ~3–5 Hz |
-| Speed | Browser **Geolocation API** (`watchPosition`, `coords.speed`) + simulation slider | No OSM/Overpass |
+| Speed | Browser **Geolocation API** (`watchPosition`, `coords.speed`) + simulation slider *(Geolocation removed 07 Oct)* | No OSM/Overpass |
 | Voice | **Web Speech API (SpeechSynthesis)** + Web Audio tone | No library |
 | Storage | **localStorage** for settings + trip summaries; full logs downloaded as CSV/JSON | No database |
-| Phone testing | **@vitejs/plugin-basic-ssl** + `vite --host`, so the phone on the same Wi-Fi opens `https://<laptop-ip>:5173` | HTTPS is required for camera/GPS on phones |
+| Phone testing | **@vitejs/plugin-basic-ssl** + `vite --host`, so the phone on the same Wi-Fi opens `https://<laptop-ip>:5173` | HTTPS is required for camera/GPS on phones *(GPS removed 07 Oct)* |
 | Hosting | **Vercel (free)** | Only if time is left |
 | YOLO export | Python + `ultralytics`, used **once** to produce the `.onnx` file | — |
 
@@ -98,7 +100,7 @@ None of the components is claimed to be novel. The contribution is the **integra
 | `attention.ts` | Focused / Left / Right / Down / Away; off-road timer; distraction event if ≥ 2 s; attention score |
 | `phoneDetector.ts` | YOLO ONNX: resize/letterbox → infer → NMS → class 67 "cell phone" boxes |
 | `phoneEvent.ts` | Phone (conf ≥ 0.4; changed to 0.25 + 1 s hold on 07 Oct) + looking down/away + ≥ 1.5 s → possible phone-use event |
-| `speed.ts` | GPS or simulated speed, smoothing, haversine distance, overspeed if > limit + 5 km/h for ≥ 3 s (with duration) |
+| `speed.ts` | GPS or simulated speed, smoothing, haversine distance, overspeed if > limit + 5 km/h for ≥ 3 s (with duration) *(GPS, smoothing, haversine removed 07 Oct)* |
 | `riskEngine.ts` | Weighted rules → LOW/MEDIUM/HIGH/CRITICAL + top contributing factor |
 | `warnings.ts` | Voice message choice, priority, cooldown, escalation |
 | `logger.ts` | ~5 Hz samples + event list → CSV/JSON (timestamp, EAR, MAR, closure duration, yawn, yaw/pitch, attention, phone detected, phone event, speed, overspeed, risk, warning) |
@@ -121,7 +123,7 @@ None of the components is claimed to be novel. The contribution is the **integra
 | Fatigue | EAR, fixed 0.3, 15 consecutive frames | EAR + **time-based** prolonged closure + PERCLOS + MAR/yawning (calibrated thresholds) |
 | Attention | — | Head pose → attention state + distraction duration |
 | Phone | — | Pretrained YOLO object detection + MediaPipe head orientation + persistence |
-| Speed | — | GPS speed + user limit → overspeed |
+| Speed | — | GPS speed + user limit → overspeed *(removed 07 Oct: slider speed)* |
 | Decision | Single rule | **Multimodal rule-based risk engine** (4 levels) |
 | Warning | Fixed beep, repeats | **Adaptive voice warnings**, cooldown + escalation |
 | Output | OpenCV window | Responsive dashboard + trip report + data log |
@@ -143,7 +145,7 @@ None of the components is claimed to be novel. The contribution is the **integra
 | Yawning (MAR) | Calibrated MAR threshold + duration | Fixed MAR threshold (~0.6) | — |
 | Head pose / attention | Facial transformation matrix → yaw/pitch | Simple geometric estimate (nose position relative to the eye corners / face box) | — |
 | Phone detection (YOLO) | YOLO11n ONNX, ~3–5 Hz | Lower rate (1–2 Hz) or smaller input; if still too slow on the phone, YOLO runs on the laptop demo only | **"Simulate phone detected" toggle** feeds the same rule → risk → warning pipeline |
-| GPS speed | `watchPosition` speed | Haversine-derived speed | **Speed slider** (default on laptop / when there is no GPS fix) |
+| GPS speed | `watchPosition` speed | Haversine-derived speed | **Speed slider** (default on laptop / when there is no GPS fix) *(removed 07 Oct: the slider is now the only speed)* |
 | Risk engine | Weighted score + interaction rules + hysteresis | Weighted score + level thresholds only | Live breakdown of each factor's contribution |
 | Voice warnings | SpeechSynthesis + tone, cooldown/escalation | Tone + on-screen alert banner text | "Test warnings" button in Settings |
 | Trip report | Stats + Recharts charts | Stat cards only (no charts) | — |
@@ -162,7 +164,7 @@ Rules for every phase:
 |---|---|---|---|
 | **1. Foundation + camera + EAR baseline** | Today, ~2.5 h | Move `drowsyfinal.py` → `baseline/`. Scaffold Vite React-TS + Tailwind + basic-ssl; 5-page skeleton + dark theme. Add `camera.ts`, `faceTracker.ts`, `ear.ts` (exact port + time-based closure + PERCLOS), `config.ts`. Live page shows the feed, EAR and Drowsy status, with a placeholder tone | Works on laptop and phone (HTTPS on LAN); closing the eyes for ≥ 1.5 s → "Drowsy" + tone |
 | **2. MAR/yawning + head pose/attention** | Today, ~2.5 h | `mar.ts`, `headPose.ts`, `attention.ts`; 3 s calibration at trip start; new metric tiles | A yawn is counted; looking left/right/down for ≥ 2 s → distraction event; the attention state is shown live |
-| **3. YOLO phone + GPS overspeed** | Today, ~3 h | Export `yolo11n.onnx` (imgsz 320) → `public/models/`. Add `phoneDetector.ts` (throttled), `phoneEvent.ts`, `speed.ts` (GPS + slider + limit in Settings + distance) | Phone box drawn; phone + looking down for ≥ 1.5 s → phone event; slider above the limit for ≥ 3 s → overspeed; FPS stays usable on the phone |
+| **3. YOLO phone + GPS overspeed** | Today, ~3 h | Export `yolo11n.onnx` (imgsz 320) → `public/models/`. Add `phoneDetector.ts` (throttled), `phoneEvent.ts`, `speed.ts` (GPS + slider + limit in Settings + distance) *(GPS removed 07 Oct)* | Phone box drawn; phone + looking down for ≥ 1.5 s → phone event; slider above the limit for ≥ 3 s → overspeed; FPS stays usable on the phone |
 | **4. Risk engine + adaptive voice warnings** | Tomorrow morning, ~2 h | `riskEngine.ts`, `warnings.ts`; risk ring + status chip + top factor | Each scenario gives the expected level and message; no repeated spam (cooldowns work) |
 | **5. Trip logging, report, history** | Tomorrow, ~2.5 h | `logger.ts`, `tripStats.ts`, Trip Report page (all stats + 2–3 Recharts charts), History (localStorage), CSV/JSON export | A 3-minute test trip gives a report whose counts match the log; exported files open correctly |
 | **6. GSAP polish + final testing + docs** | Tomorrow afternoon, ~2.5 h | GSAP: dashboard entrance, risk-level transitions, alert banner in/out, count-up stats, safety-score ring, subtle page transitions (`prefers-reduced-motion` respected). Full scenario run on phone + laptop, bug fixes, README, architecture diagram, viva notes; optional Vercel deploy | Full demo works start to finish on both devices; FPS is the same with animations on and off |
@@ -233,7 +235,7 @@ Rules:
 - MediaPipe, EAR, prolonged eye closure, MAR, yawning
 - Head orientation, basic attention
 - Pretrained YOLO phone detection + head-orientation rule
-- GPS speed (+ simulation), overspeed
+- GPS speed (+ simulation), overspeed *(GPS removed 07 Oct)*
 - Rule-based risk engine, adaptive voice warnings
 - Live dashboard, trip summary/report, data logging + CSV/JSON export
 - GSAP polish on the key screens

@@ -38,7 +38,7 @@ const MESSAGES: Record<WarningType, { normal: string; escalated: string }> = {
 // Which warning types are active right now (in priority order)?
 export function activeWarningTypes(s: DriverSignals, shownLevel: RiskLevel): WarningType[] {
   // Stopped (e.g. at a red light): looking away or at the phone is not warned about.
-  // Unknown speed (no GPS fix) counts as moving, to stay on the safe side.
+  // Unknown speed counts as moving, to stay on the safe side.
   const stopped = s.speedKmh !== null && s.speedKmh < CONFIG.STOPPED_SPEED_KMH
 
   const active: Record<WarningType, boolean> = {

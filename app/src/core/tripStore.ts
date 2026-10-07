@@ -104,7 +104,7 @@ export function allTripsFileName(): string {
 }
 
 // e.g. "drivesafe-trip-2026-10-06-1430.csv"
-export function tripFileName(trip: Trip, extension: 'csv' | 'json'): string {
+export function tripFileName(trip: Trip, extension: 'csv' | 'json' | 'pdf'): string {
   const d = new Date(trip.startedAt)
   const pad = (n: number) => String(n).padStart(2, '0')
   return `drivesafe-trip-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.${extension}`

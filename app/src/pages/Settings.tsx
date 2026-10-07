@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Gauge,
-  MapPin,
-  SlidersHorizontal,
   FlaskConical,
   Volume2,
   Play,
@@ -25,7 +23,7 @@ import { CONFIG } from '../core/config'
 // Quick choices for the speed limit (easier than typing on a mounted phone)
 const SPEED_PRESETS = [40, 60, 80, 100]
 
-// Settings page: speed limit, speed source, driver's seat, voice warnings, keep screen on, demo mode
+// Settings page: speed limit, driver's seat, voice warnings, keep screen on, demo mode
 // and the saved trips ("Your data"). Changes are saved immediately.
 function Settings() {
   const [settings, setSettings] = useState<SettingsType>(loadSettings)
@@ -84,10 +82,11 @@ function Settings() {
         <p className="text-sm text-muted">Saved on this device automatically. Changes apply the next time you open the Live page.</p>
       </div>
 
-      {/* Phone: one column. Laptop: two columns of similar height (driving | warnings, screen and data). */}
-      <div className="grid gap-6 md:grid-cols-2 md:items-start">
+      {/* Phone: one column. Laptop: two columns (driving and data | warnings and screen) that end at the same
+          height: the right-hand cards share the extra space evenly. */}
+      <div className="grid gap-6 md:grid-cols-2">
         <div className="flex flex-col gap-3">
-          <SectionTitle title="Driving" />
+          <SectionTitle title="Driving and data" />
 
           {/* Speed limit: number box + quick buttons */}
           <div className="rounded-lg border border-line bg-card p-4">
@@ -132,27 +131,6 @@ function Settings() {
             </p>
           </div>
 
-          {/* Speed source */}
-          <div className="rounded-lg border border-line bg-card p-4">
-            <p className="font-semibold text-ink">Speed source</p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <OptionButton
-                active={settings.speedSource === 'gps'}
-                onClick={() => update({ speedSource: 'gps' })}
-                icon={<MapPin size={18} />}
-                title="Phone GPS"
-                text="Real speed while driving"
-              />
-              <OptionButton
-                active={settings.speedSource === 'simulation'}
-                onClick={() => update({ speedSource: 'simulation' })}
-                icon={<SlidersHorizontal size={18} />}
-                title="Simulation"
-                text="Speed slider (laptop / demo)"
-              />
-            </div>
-          </div>
-
           {/* Driver's seat: which face to follow when several faces are visible */}
           <div className="rounded-lg border border-line bg-card p-4">
             <p className="flex items-center gap-2 font-semibold text-ink">
@@ -186,10 +164,40 @@ function Settings() {
               />
             </div>
           </div>
+
+          {/* Your data: the saved trips (privacy control + the whole dataset in one file) */}
+          <div className="rounded-lg border border-line bg-card p-4">
+            <p className="flex items-center gap-2 font-semibold text-ink">
+              <Database size={18} className="text-ink" /> Your data
+            </p>
+            <p className="mt-1 text-xs text-muted">
+              <span className="font-mono text-ink">
+                {tripCount} of {CONFIG.MAX_SAVED_TRIPS}
+              </span>{' '}
+              trips saved
+              {tripCount > 0 && ` · about ${Math.max(1, storageKb)} kB`} · stored only in this browser, nothing is uploaded.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                onClick={exportAllTrips}
+                disabled={tripCount === 0}
+                className="flex items-center gap-2 rounded-md bg-sunk px-4 py-2 text-sm text-ink hover:bg-line disabled:opacity-50"
+              >
+                <Download size={16} /> Export all trips (JSON)
+              </button>
+              <button
+                onClick={removeAllTrips}
+                disabled={tripCount === 0}
+                className="flex items-center gap-2 rounded-md border border-crit/40 px-4 py-2 text-sm text-crit hover:bg-crit/5 disabled:opacity-50"
+              >
+                <Trash2 size={16} /> Delete all trips
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div className="flex flex-col gap-3">
-          <SectionTitle title="Warnings, screen and data" />
+        <div className="flex flex-col gap-3 md:[&>*:not(:first-child)]:flex-1">
+          <SectionTitle title="Warnings and screen" />
 
           {/* Voice warnings */}
           <div className="rounded-lg border border-line bg-card p-4">
@@ -242,35 +250,6 @@ function Settings() {
             onChange={(checked) => update({ demoMode: checked })}
           />
 
-          {/* Your data: the saved trips (privacy control + the whole dataset in one file) */}
-          <div className="rounded-lg border border-line bg-card p-4">
-            <p className="flex items-center gap-2 font-semibold text-ink">
-              <Database size={18} className="text-ink" /> Your data
-            </p>
-            <p className="mt-1 text-xs text-muted">
-              <span className="font-mono text-ink">
-                {tripCount} of {CONFIG.MAX_SAVED_TRIPS}
-              </span>{' '}
-              trips saved
-              {tripCount > 0 && ` · about ${Math.max(1, storageKb)} kB`} · stored only in this browser, nothing is uploaded.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                onClick={exportAllTrips}
-                disabled={tripCount === 0}
-                className="flex items-center gap-2 rounded-md bg-sunk px-4 py-2 text-sm text-ink hover:bg-line disabled:opacity-50"
-              >
-                <Download size={16} /> Export all trips (JSON)
-              </button>
-              <button
-                onClick={removeAllTrips}
-                disabled={tripCount === 0}
-                className="flex items-center gap-2 rounded-md border border-crit/40 px-4 py-2 text-sm text-crit hover:bg-crit/5 disabled:opacity-50"
-              >
-                <Trash2 size={16} /> Delete all trips
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </section>
@@ -304,7 +283,7 @@ function SwitchCard({ icon, title, text, checked, onChange }: SwitchCardProps) {
   )
 }
 
-// One choice in a group of choices (speed source, driver's seat). The selected one is solid black.
+// One choice in a group of choices (driver's seat). The selected one is solid black.
 type OptionButtonProps = { active: boolean; onClick: () => void; icon: React.ReactNode; title: string; text: string }
 
 function OptionButton({ active, onClick, icon, title, text }: OptionButtonProps) {

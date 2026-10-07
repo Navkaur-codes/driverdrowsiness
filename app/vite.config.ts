@@ -21,7 +21,7 @@ function dropUnusedOrtWasm(): Plugin {
 
 // Two ways to run the dev server:
 //   npm run dev        -> http://localhost:5173 (laptop). Browsers allow the camera on localhost, no certificate warning.
-//   npm run dev:phone  -> https://<laptop-ip>:5173 (phone). Phones only allow camera/GPS on HTTPS pages,
+//   npm run dev:phone  -> https://<laptop-ip>:5173 (phone). Phones only allow the camera on HTTPS pages,
 //                         so basicSsl creates a self-signed certificate. The browser shows a one-time
 //                         "connection is not private" warning for it: tap Advanced -> Proceed.
 export default defineConfig(({ mode }) => {

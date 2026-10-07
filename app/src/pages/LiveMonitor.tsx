@@ -16,7 +16,7 @@ import { createEmptySignals, type DriverSignals, type PhoneBox, type Warning } f
 import { drawFace, drawPhoneBoxes } from '../core/overlay'
 import { loadPhoneDetector, detectObjects } from '../core/phoneDetector'
 import { createPhoneUseMonitor } from '../core/phoneEvent'
-import { startGpsWatch, createSpeedMonitor } from '../core/speed'
+import { createSpeedMonitor } from '../core/speed'
 import { loadSettings, type DriverSeat } from '../core/settings'
 import { createRiskEngine } from '../core/riskEngine'
 import { createWarningManager, announce } from '../core/warnings'
@@ -48,7 +48,7 @@ const PHONE_DETECTOR_LABELS = {
 }
 
 // Live Monitoring page:
-// camera -> MediaPipe face (eyes, mouth, head) + YOLO phone + GPS/simulated speed -> DriverSignals -> screen.
+// camera -> MediaPipe face (eyes, mouth, head) + YOLO phone + simulated speed -> DriverSignals -> screen.
 function LiveMonitor() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const overlayRef = useRef<HTMLCanvasElement>(null)
@@ -66,8 +66,6 @@ function LiveMonitor() {
   const simulatePhoneRef = useRef(false)
   // Warning text shown on screen for a few seconds after each warning
   const [banner, setBanner] = useState<Warning | null>(null)
-  // Latest GPS reading (written by the GPS watcher, read by the detection loop)
-  const gpsRef = useRef<{ speedKmh: number | null; status: string }>({ speedKmh: null, status: 'waiting for GPS' })
 
   // Trip: the buttons set a command, the detection loop carries it out on its next tick
   const tripCommand = useRef<'start' | 'end' | null>(null)
@@ -79,14 +77,6 @@ function LiveMonitor() {
     if (!settings.keepScreenOn) return
     return keepScreenOn()
   }, [settings.keepScreenOn])
-
-  // GPS: only watch the location when the speed source is "Phone GPS"
-  useEffect(() => {
-    if (settings.speedSource !== 'gps') return
-    return startGpsWatch((speedKmh, status) => {
-      gpsRef.current = { speedKmh, status }
-    })
-  }, [settings.speedSource])
 
   useEffect(() => {
     let stopped = false
@@ -154,7 +144,7 @@ function LiveMonitor() {
             id: createTripId(),
             startedAt: trip.startedAt.toISOString(),
             endedAt: new Date().toISOString(),
-            settings: { speedLimitKmh: settings.speedLimitKmh, speedSource: settings.speedSource },
+            settings: { speedLimitKmh: settings.speedLimitKmh },
             calibration: { state: current.calibration, earThreshold: current.earThreshold, marThreshold: current.marThreshold },
             ...recording,
             summary: summarizeTrip(recording),
@@ -246,8 +236,8 @@ function LiveMonitor() {
             const phoneVisible = phoneSeenRecently || simulatePhoneRef.current
             const phoneUse = phoneUseMonitor.update(phoneVisible, attention.attention, now)
 
-            // 6) Speed: GPS or demo slider -> same overspeed / distance logic
-            const speedKmh = settings.speedSource === 'simulation' ? simSpeedRef.current : gpsRef.current.speedKmh
+            // 6) Speed from the speed slider -> overspeed / distance
+            const speedKmh = simSpeedRef.current
             const speed = speedMonitor.update(speedKmh, now, settings.speedLimitKmh)
 
             // 7) Write everything into the shared DriverSignals object
@@ -286,8 +276,6 @@ function LiveMonitor() {
             current.phoneUseEvents = phoneUse.phoneUseEvents
             current.phoneUseSeconds = phoneUse.phoneUseSeconds
 
-            current.speedSource = settings.speedSource
-            current.gpsStatus = settings.speedSource === 'gps' ? gpsRef.current.status : 'simulation'
             current.speedKmh = speedKmh
             current.speedLimitKmh = settings.speedLimitKmh
             current.isOverspeed = speed.isOverspeed
@@ -415,26 +403,23 @@ function LiveMonitor() {
             <StatusChip signals={signals} />
           </div>
 
-          {/* Demo panel: speed slider (Simulation source) and "Simulate phone" (Demo mode) */}
-          {(settings.speedSource === 'simulation' || settings.demoMode) && (
-            <div className="flex flex-col gap-3 rounded-lg border border-dashed border-faint bg-card p-3">
+          {/* Demo panel: speed slider (the only speed source for now) and "Simulate phone" (Demo mode) */}
+          <div className="flex flex-col gap-3 rounded-lg border border-dashed border-faint bg-card p-3">
               <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted">Demo controls</p>
-              {settings.speedSource === 'simulation' && (
-                <label className="flex flex-col gap-1 text-sm text-ink-soft">
-                  Simulated speed: <span className="font-mono font-semibold text-ink">{simSpeed} km/h</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={MAX_SIM_SPEED}
-                    value={simSpeed}
-                    onChange={(e) => {
-                      setSimSpeed(Number(e.target.value))
-                      simSpeedRef.current = Number(e.target.value)
-                    }}
-                    className="accent-[#17181b]"
-                  />
-                </label>
-              )}
+              <label className="flex flex-col gap-1 text-sm text-ink-soft">
+                Simulated speed: <span className="font-mono font-semibold text-ink">{simSpeed} km/h</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={MAX_SIM_SPEED}
+                  value={simSpeed}
+                  onChange={(e) => {
+                    setSimSpeed(Number(e.target.value))
+                    simSpeedRef.current = Number(e.target.value)
+                  }}
+                  className="accent-[#17181b]"
+                />
+              </label>
               {settings.demoMode && (
                 <label className="flex items-center justify-between text-sm text-ink-soft">
                   Simulate phone detected
@@ -449,8 +434,7 @@ function LiveMonitor() {
                   />
                 </label>
               )}
-            </div>
-          )}
+          </div>
         </div>
 
         {/* Detail tiles, in groups */}
@@ -521,7 +505,7 @@ function LiveMonitor() {
               <MetricTile
                 label="Speed"
                 value={signals.speedKmh === null ? '--' : `${signals.speedKmh.toFixed(0)} km/h`}
-                hint={`limit ${signals.speedLimitKmh} · ${signals.gpsStatus}`}
+                hint={`limit ${signals.speedLimitKmh} · simulated`}
               />
               <MetricTile
                 label="Overspeed"

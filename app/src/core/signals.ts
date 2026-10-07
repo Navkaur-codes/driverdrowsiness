@@ -14,7 +14,6 @@ export type CalibrationState = 'waiting' | 'calibrating' | 'done' | 'failed'
 
 // Phase 3
 export type PhoneDetectorState = 'loading' | 'ready' | 'off' // off = model failed to load
-export type SpeedSource = 'gps' | 'simulation'
 
 // A phone box from YOLO, in normalised video coordinates (0–1)
 export type PhoneBox = { x: number; y: number; width: number; height: number; confidence: number }
@@ -70,9 +69,7 @@ export type DriverSignals = {
   phoneUseEvents: number
   phoneUseSeconds: number // duration of the current/last phone-use period
 
-  // Speed
-  speedSource: SpeedSource
-  gpsStatus: string // e.g. 'waiting for GPS', 'ok', 'denied' (shown to the user)
+  // Speed (from the speed slider)
   speedKmh: number | null
   speedLimitKmh: number
   isOverspeed: boolean
@@ -134,8 +131,6 @@ export function createEmptySignals(): DriverSignals {
     phoneUseEvents: 0,
     phoneUseSeconds: 0,
 
-    speedSource: 'simulation',
-    gpsStatus: 'off',
     speedKmh: null,
     speedLimitKmh: CONFIG.DEFAULT_SPEED_LIMIT_KMH,
     isOverspeed: false,

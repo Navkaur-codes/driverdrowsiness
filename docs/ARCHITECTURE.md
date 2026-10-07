@@ -16,7 +16,7 @@ Everything runs **in the browser, on the device**. There is no server, and no vi
 flowchart LR
     subgraph Inputs
         CAM["Front camera<br/>(video frames)"]
-        GPS["GPS speed<br/>or demo slider"]
+        SLIDER["Speed slider<br/>(simulated speed)"]
     end
 
     subgraph Detectors["Detectors (src/core)"]
@@ -48,7 +48,7 @@ flowchart LR
     CAL -.-> EYE & MOUTH & HEAD
     CAM --> YOLO --> PHONE
     HEAD --> PHONE
-    GPS --> SPEED
+    SLIDER --> SPEED
     EYE & MOUTH & HEAD & PHONE & SPEED --> SIG
     SIG --> RISK --> SIG
     SIG --> WARN
@@ -71,7 +71,7 @@ The Live page runs one loop (`requestAnimationFrame`, `LiveMonitor.tsx`). The nu
 | 3 | **Calibration** (3 s after the face is first seen, and again at Start Trip or Recalibrate): personal eye/mouth limits and the "road" head position | `calibration.ts` |
 | 4 | Detectors with time rules: eyes closed ≥ 1.5 s, PERCLOS (blinks ≤ 0.5 s not counted), yawn ≥ 1.5 s, looking away ≥ 2 s. **The eyes are not judged** during calibration or while the head is turned > 25° left/right (the hidden eye gives a false "closed"); during calibration a visible face counts as looking at the road | `ear.ts`, `mar.ts`, `attention.ts` |
 | 5 | **YOLO** phone detection, only every 250 ms and never two runs at once; boxes with confidence ≥ 0.25; a phone seen in the last 1 s still counts. Then the phone-use rule (phone **and** looking away **and** ≥ 1.5 s) | `phoneDetector.ts`, `phoneEvent.ts` |
-| 6 | **Speed** from GPS or the demo slider → overspeed (limit + 5 km/h for ≥ 3 s), distance | `speed.ts` |
+| 6 | **Speed** from the speed slider → overspeed (limit + 5 km/h for ≥ 3 s), distance | `speed.ts` |
 | 7 | Write everything into **`DriverSignals`** | `signals.ts` |
 | 8 | **Risk engine**: points per factor (drowsy 60, phone 50, overspeed 50, distraction 40, yawn 20), sum capped at 100 → level. A normal blink (≤ 0.5 s) adds no drowsy points. Speed context: phone and looking-away points × 0.3 when stopped (< 5 km/h), × 1.2 above 60 km/h; phone use replaces looking away (no double counting); 2 factors at high severity (≥ 0.7) → at least CRITICAL; a new level is shown only after it holds 1 s (up) / 3 s (down) | `riskEngine.ts` |
 | 9 | **Adaptive warnings**: the most important message, with cooldowns and escalation. A **new episode** of drowsiness, phone use, looking away or overspeed is always warned (the cooldown only stops repeats during one episode); no phone / looking-away warning when stopped (< 5 km/h) | `warnings.ts` |
@@ -110,7 +110,7 @@ app/src/
     camera.ts, faceTracker.ts, overlay.ts           camera, MediaPipe, drawing the face points
     ear.ts, mar.ts, headPose.ts, attention.ts, calibration.ts
     phoneDetector.ts, phoneEvent.ts                 YOLO + the phone-use rule
-    speed.ts                                        GPS / slider speed, overspeed, distance
+    speed.ts                                        slider speed → overspeed, distance
     riskEngine.ts, warnings.ts, beep.ts             decision + voice / tone
     logger.ts, trip.ts, tripStats.ts, tripStore.ts, format.ts   trips, report data, storage, export
     settings.ts                                     user settings (localStorage)
@@ -131,9 +131,9 @@ baseline/drowsyfinal.py   the minor project (unchanged)
 | App | React + TypeScript + Vite, Tailwind CSS | One web app for phone and laptop, no installation |
 | Face | MediaPipe Face Landmarker (WebAssembly; tries GPU, then CPU, then the official CDN copy) | Same face points as the minor project; eyes, mouth and head angle from one model |
 | Phone | YOLO11n (pretrained on COCO, class "cell phone") → ONNX → ONNX Runtime Web | Lightweight; no training needed |
-| Speed | Browser Geolocation API (+ simulation slider) | Real speed on the phone; demos on a laptop |
+| Speed | Speed slider (simulated speed) | Phone speed reading removed for now; the slider feeds the same overspeed logic |
 | Warnings | Web Speech API + Web Audio tone | Spoken messages, no extra files |
-| Storage | localStorage + CSV / JSON download | No server or database needed |
+| Storage | localStorage + CSV / JSON download; PDF via the browser's print window (print layout in `index.css`) | No server or database needed; no PDF library |
 | Charts / animation | Recharts; GSAP (polish only) | Report charts; smooth risk/alert changes |
 
 ---
