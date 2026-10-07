@@ -1,4 +1,6 @@
-# DriveSafe AI — Project Progress
+# DriveSafe — Project Progress
+
+**Driver Drowsiness Detection System 2.0**
 
 > **Read this first in every new chat.** This file tracks what is done, what is next, and what to say in the viva.
 > Full plan: [PLAN.md](PLAN.md) · Project guide (per phase): [CLAUDE.md](CLAUDE.md) · Viva notes: [VIVA_NOTES.md](VIVA_NOTES.md) · User guide: [USER_GUIDE.md](USER_GUIDE.md) · Global rules: [../CLAUDE.md](../CLAUDE.md)
@@ -8,7 +10,7 @@
 ## 1. The project in one paragraph
 
 My minor project was a Python program that watched the driver's eyes through a webcam (using MediaPipe face landmarks). It used the **EAR (Eye Aspect Ratio)** to beep if the eyes stayed closed for 15 frames.
-For the major project I am turning it into **DriveSafe AI**, a web app that runs on a **phone (mounted on the dashboard) or a laptop**. It does five things:
+For the major project I am turning it into **DriveSafe — Driver Drowsiness Detection System 2.0**, a web app that runs on a **phone (mounted on the dashboard) or a laptop**. It does five things:
 1. Checks for **drowsiness** (eyes closing, yawning).
 2. Checks whether the driver is **looking at the road** (head direction).
 3. Uses **YOLO** to see if a **mobile phone** is in view while the driver looks down.
@@ -325,7 +327,7 @@ A smooth, professional UI makes the demo impressive. Final testing makes sure no
 - [x] **Counting numbers** — when a report opens, the safety score and every number tile count up from 0 to their real value (units like "km" and "min" stay). *(Checked: they always end on the exact real value; a brief flash of the final number was found and fixed.)*
 - [x] **Safety score ring** — *(07 Oct: changed with the user so the Report layout stays the same)* the shield icon next to the score is now a small ring in the score's colour that fills up to the score while the number counts. *(Checked; with reduced motion it shows the final state at once.)*
 - [x] **Smooth page changes** — when you open another page, it fades in softly (a quarter of a second). The menu bar stays still. *(Checked frame by frame: no flash of the new page before the fade.)* **07 Oct, user decision:** no fade on the **Live** and **Report** pages, so they appear at once; Home, History and Settings keep it.
-- [x] **Respect "reduce motion"** — every animation (page fade, Live entrance, risk ring, warning banner, report count-up and ring, flashing status label) is skipped when the device asks for less animation; the page then shows the final state at once. *(Checked for each animation with a simulated setting; the real phone/laptop setting is for the user to try.)*
+- [x] **Respect "reduce motion"** — every animation (page fade, Live entrance, Home feature cards (07 Oct), risk ring, warning banner, report count-up and ring, flashing status label) is skipped when the device asks for less animation; the page then shows the final state at once. *(Checked for each animation with a simulated setting; the real phone/laptop setting is for the user to try.)*
 - [x] **Check speed** — make sure FPS stays the same with animations on and off (animations must never slow down detection). *(Measured 07 Oct in the browser with a test video, the same 20-second scenario run twice each way, with real risk changes and warnings: animations **on 15.5 / 15.5 FPS**, **off 14.7 / 13.8 FPS** → no slowdown; the small difference is normal variation. To repeat on your laptop: note the FPS on the Live page, then turn Windows "Animation effects" off and compare.)*
 - [ ] **Full demo test on laptop and phone:** 🟡 Claude's browser part done 07 Oct; your real-camera run is pending.
   1. Normal
@@ -345,18 +347,24 @@ A smooth, professional UI makes the demo impressive. Final testing makes sure no
 
   | Step | Do this | You should see / hear |
   |---|---|---|
-  | 0 | Open Live, look at the road for 3 s, tap **Start Trip** | "Calibrated · EAR limit … · MAR limit …", "Trip running 00:0x", status **Awake**, risk **LOW** |
-  | 1 Normal | Drive normally for ~20 s, speed 40 | LOW, no warnings |
-  | 2 Eyes closed | Close your eyes ~3 s | **DROWSY!** at 1.5 s, risk HIGH at about 2.7 s (a higher level must hold 1 s), "Warning. You appear drowsy." |
+  | 0 | Open Live, look at the road for 3 s, tap **Start Trip** | "Calibrated · EAR limit … · MAR limit …", "Trip running 00:0x", status **Awake**, risk **LOW**. **No DROWSY! / DISTRACTED! while "Calibrating"** (fix 07 Oct; check on the phone especially) |
+  | 1 Normal | Drive normally for ~20 s, speed 40, blink normally | LOW, no warnings; **Drowsiness bar 0 and PERCLOS 0 %** while only blinking (fix 07 Oct) |
+  | 2 Eyes closed | Close your eyes ~3 s, open ~5 s, close again ~3 s | **DROWSY!** at 1.5 s, risk HIGH at about 2.7 s (a higher level must hold 1 s), "Warning. You appear drowsy."; the **second** closure is warned too: "Warning again…" (fix 07 Oct) |
   | 3 Yawn | Yawn (mouth wide open ≥ 1.5 s) | **YAWNING**, Yawns tile +1 |
-  | 4 Look away | Look left, then right, then down, 3–4 s each | Looking tile shows the direction, **DISTRACTED!**, "Please keep your eyes on the road." |
+  | 4 Look away | Look left, then right, then down, 3–4 s each (turn the head **fully**) | Looking tile shows the direction, **DISTRACTED!**, "Please keep your eyes on the road." for **each** look (fix 07 Oct); **never "Eyes closed" / DROWSY!** while turned far left/right (fix 07 Oct). Speed must be > 5 km/h |
   | 5 Phone visible | Hold a real phone in view, eyes on the road (or tick Simulate phone) | Phone tile "visible / YOLO nn%", **no** phone warning while looking at the road |
   | 6 Phone + look down | Look down at the phone ≥ 3 s | **PHONE!**, "Please avoid using your phone while driving." |
   | 7 Overspeed | Slider to 90 km/h for 5 s, eyes on the road | **OVERSPEED!**, "You are exceeding the speed limit." |
   | 8 Drowsy + overspeed | Keep 90 km/h and close your eyes 2–3 s | Risk **CRITICAL**, "High risk detected. Please slow down and stay alert." |
   | 9 Many problems | 90 km/h + look down at the phone | CRITICAL, score near 100 |
   | 10 End trip | Slider to 30, wait 5 s, tap **End Trip**, then CSV and JSON | Report counts match what you did; CSV opens in Excel; trip in History |
-- [ ] **Fix bugs** found in testing. *(Claude's run found no app bugs; waiting for your run.)*
+- [ ] **Fix bugs** found in testing. *(Claude's run found no app bugs. 07 Oct: you reported issues from your own use; 6 fixed below, 2 checked and kept as designed. Stays open until your full real-camera run.)*
+  - [x] **07 Oct — warning given only once** *(found by the user for drowsy; Claude then checked all warnings)*: a second episode within 20 s of the last warning of the same type gave no voice and no beep — **drowsy, phone use, looking away and overspeed** all had this. Cause: the 20 s cooldown in `warnings.ts` also blocked a **new** episode. Fix: a new episode of these 4 types skips the cooldown; one continuous episode still repeats only every 20 s. Critical (8 s) and mild tiredness keep their plain cooldown. *(Checked with the real modules for every type: episodes at 0 / 10 / 40 s → all warned (before: the 10 s one was silent); continuous 45 s → 0 / 20 / 40 s as before; red-light rule still silent; a flickering phone gives no extra phone warnings. Hearing it live is for you.)*
+  - [x] **07 Oct — the Drowsiness bar jumped on every blink** *(found by the user)*. Cause: the risk engine turned **any** eye closure into drowsy points (0.3 s blink = 9 points). Fix: closures ≤ 0.5 s (`BLINK_MAX_SECONDS`, a normal blink) add no drowsy points; longer closures keep the same points (1 s = 30, 2 s = 60). *(Checked: 0.1–0.5 s → 0 points; 0.6 s → 18; a 3 s closure still warns at 1.5 s and reaches HIGH. Seeing it live is for you.)*
+  - [x] **07 Oct — blinks left out of PERCLOS** *(user chose option B)*: normal blinking gave ~5 % PERCLOS → a steady ~11 drowsy points for an alert driver. Now a closure counts in PERCLOS only once it lasts > 0.5 s, and then its whole duration counts (`ear.ts`). *(Checked: blinks only → 0 %; 15 s closed of 60 s → 25 % at 30 and 10 FPS (Phase 1 check unchanged); blinks + three 1 s closures → 5 %; slow 0.8 s closures every 4 s → 20 %.)*
+  - [x] **07 Oct — phone showed DROWSY! before calibration finished** *(found by the user)*. Cause: during the 3 s calibration the eyes were judged with the fixed EAR limit 0.30 (tuned on the laptop); on a phone the camera looks up at the face, so open eyes can read below 0.30 → "closed" → DROWSY! at 1.5 s (+ a false drowsy event and warning), until the personal limit arrived at 3 s. Fix (`LiveMonitor.tsx`, 1 line): while calibrating, the eye monitor gets "no reading", so eyes are judged only after calibration. *(Checked with the real calibrator + eye monitor, open-eye EAR 0.26: before → DROWSY! at 1.5 s, 1 event; after → open throughout, 0 events, personal limit 0.20 from 3 s. Live page loads, no errors. The real phone test is for you.)*
+  - [x] **07 Oct — same fix for head direction** *(user asked)*: before calibration there is no "road" head position, so on a phone below the face the raw angles read "Looking up" → DISTRACTED! at 2 s + a false distraction event. Fix (`LiveMonitor.tsx`): while calibrating, a visible face counts as looking at the road (all angles 0) for the attention check; no face still = Away; the yaw/pitch tile still shows the real angles. *(Checked with the real calibrator + headPose + attention, road pitch +28°: before → "up", DISTRACTED! at 2 s, 1 false event; after → Road, 0 events; a real 3 s look left afterwards → DISTRACTED!, 1 event; no face during calibration → Away as before.)*
+  - [x] **07 Oct — head turned far left/right showed "Eyes closed" / DROWSY!** *(found by the user)*. Cause: at a large turn the far eye is hidden behind the nose; MediaPipe guesses its points, they collapse and EAR drops as if closed (the baseline `drowsyfinal.py` has the same averaged-EAR logic with no head check, so it has the same weakness; MediaPipe's settings were fine). DROWSY! also outranks DISTRACTED!. Fix: new `EYE_CHECK_MAX_YAW_DEG: 25`; beyond that turn the eyes are not judged (`LiveMonitor.tsx`), and the turn is reported as looking away. Looking down is not excluded (a drowsy head drops). *(Checked with the real modules: far left with collapsed EAR → before DROWSY! + critical warning, after DISTRACTED! + "keep your eyes on the road"; real closures facing the road, with the head down and with a 15° turn → still DROWSY!. The real camera test is for you.)*
 - [x] **README** — how to install and run: requirements, all commands, first run, indoor demo, Vercel, folder structure, with screenshots at the top.
 - [x] **Architecture diagram + screenshots** in `docs/` — new [ARCHITECTURE.md](ARCHITECTURE.md) with two diagrams (whole system; trip data flow), the 10 steps that run on every video frame, a folder map and the design rules. Picture versions for slides and 6 app screenshots (Home, Live laptop + phone, Report, History, Settings) are in `docs/screenshots/`. *(The Live screenshots show Chrome's test video; you can replace them with your real face for the presentation.)*
 - [x] **Final check of VIVA_NOTES, USER_GUIDE, progress, README and ARCHITECTURE against the real code** — 3 reviews found no code bugs; ~50 outdated doc statements fixed (07 Oct).
@@ -378,10 +386,18 @@ The full 10-step demo works from start to finish on both the laptop and the phon
 - Settings: two columns, keep screen on, your data (export / delete all trips), quick speed buttons.
 - Report and History lazy-loaded (main file −41 %); removed the duplicate ONNX wasm (build 65 → 51 MB).
 - GSAP animations (Live entrance, risk ring, warning banner, report count-up + score ring, page fade) that respect "reduce motion".
+- **07 Oct (user request): Home page polish** — renamed to "DriveSafe" (subline in the menu bar), the small label above the headline removed, the top gap reduced to 24 px, the risk-level card centred against the introduction; the 4 feature cards got a GSAP entrance (one after another), a hover effect (orange top line, ink icon tile, orange number; CSS only) and a small monospace line with the technology each part uses. *(Checked in the browser: stagger 0 → 1 over ~0.8 s, no styles left; hover on one card only; phone 375 px without sideways scroll.)* **One screen on a laptop:** the page needed 715 px, so a 1366×768 laptop (~650 px visible) had to scroll; now the icon and title share one row in each card and the cards have a little less padding. *(Then, user's choice: headline back to `md:text-6xl` and the 40 px gap above the cards restored → 667 px: fits the user's laptop (1280×670) and larger; a 1366×768 laptop window (~657 px) scrolls a few px. A wider Home / cards pinned to the screen bottom were tried and reverted — user did not like the look.)*
 - FPS with animations on 15.5 / 15.5 vs off 14.7 / 13.8 → no slowdown.
 - Demo steps 5 / 6 / 7 / 9 / 10 passed in the browser; no app bugs found.
 - README, ARCHITECTURE.md (2 diagrams) and screenshots added.
 - User decisions 07 Oct: no page fade on Live / Report; a score ring instead of the shield icon; the Live entrance pause during model start-up is left as is.
+- **Bug fixes 07 Oct (from the user's own use):**
+  - drowsy / phone / looking-away / overspeed warnings now repeat for every new episode (`warnings.ts`);
+  - a blink no longer moves the Drowsiness bar, and blinks are left out of PERCLOS (`BLINK_MAX_SECONDS`, `riskEngine.ts`, `ear.ts`);
+  - no false DROWSY! / DISTRACTED! during the 3 s calibration on the phone (`LiveMonitor.tsx`);
+  - no false "Eyes closed" / DROWSY! with the head turned far left/right (`EYE_CHECK_MAX_YAW_DEG`, `LiveMonitor.tsx`).
+  - Checked and **kept as designed** (user decision): no phone / looking-away warning below 5 km/h (red-light rule; the demo slider starts at 0); PERCLOS keeps "Main risk" on Drowsiness for up to 60 s after a closure.
+  - All checked with the real modules + build + lint; **not yet checked with the real camera.**
 
 ---
 
@@ -439,6 +455,10 @@ The full 10-step demo works from start to finish on both the laptop and the phon
 | 2026-10-07 | A **score ring replaces the shield icon** next to the safety score (Report layout unchanged) | User decision: the plan's ring around the score would have changed the Report layout |
 | 2026-10-07 | The **Live entrance pause during model start-up is left as is** | The pause is MediaPipe blocking the page ~0.3 s while it starts, not the animation; the user chose not to change it |
 | 2026-10-07 | **Keep screen on** (Wake Lock, `wakeLock.ts`), on by default, only while the Live page is open | A phone on the dashboard must not go to sleep during monitoring; browser API, no package |
+| 2026-10-07 | **Blinks (≤ 0.5 s) add no drowsy risk and are left out of PERCLOS** (`BLINK_MAX_SECONDS`); a longer closure counts in full | User report: the Drowsiness bar moved on every blink; normal blinking alone gave ~5 % PERCLOS (~11 drowsy points). Differs from textbook PERCLOS (which includes blinks) — user chose this |
+| 2026-10-07 | **Eyes are judged only while the head is within ±25° left/right** (`EYE_CHECK_MAX_YAW_DEG`); not for looking down | At a far turn the hidden eye's landmarks collapse → false DROWSY!; the turn is already reported as looking away. A drowsy head drops forward, so pitch is not excluded |
+| 2026-10-07 | **Kept: PERCLOS adds drowsy risk at any level** (not only from 15 %), so after an eye closure "Main risk" can stay Drowsiness for up to 60 s | User decision after a check: status label and voice warnings were balanced (1 closure + 6 glances + 1 phone → 1 / 6 / 1 warnings); only "Main risk" favoured drowsiness (one 2 s closure outweighed six 3 s glances). Option "PERCLOS counts only from 15 %" was offered and not chosen |
+| 2026-10-07 | **Renamed "DriveSafe AI" → "DriveSafe"** with the subline **"Driver Drowsiness Detection System 2.0"** (browser tab title, menu-bar wordmark, Home text, all docs). The small orange "Driver safety monitor" label above the Home headline was removed (user request) so the headline starts at the top | User request: shows the link to the minor project (drowsiness detection, version 2) |
 | 2026-10-07 | Settings: **Your data** card (export all / delete all trips) + **quick speed buttons** 40 / 60 / 80 / 100 | User request: useful features and balanced Settings columns |
 
 ---
@@ -466,4 +486,4 @@ The full 10-step demo works from start to finish on both the laptop and the phon
 
 ## 7. Next chat should start with:
 
-> **"Read CLAUDE.md, docs/progress.md and docs/CLAUDE.md (Phase 6 section). Phases 0–5 are done and tested. Phase 6: tasks 6.1–6.11 are done (incl. the user-added 6.1b / 6.1c / 6.10b); remaining: the user's real-camera demo run (checklist in progress.md, Phase 6) and fixing any bugs it finds. Before pushing, the user must add and commit all new files (several are untracked). Never commit or push to git."**
+> **"Read CLAUDE.md, docs/progress.md and docs/CLAUDE.md (Phase 6 section). Phases 0–5 are done and tested. Phase 6: tasks 6.1–6.11 are done (incl. the user-added 6.1b / 6.1c / 6.10b); remaining: the user's real-camera demo run (checklist in progress.md, Phase 6) and fixing any bugs it finds. On 07 Oct six user-reported bugs were fixed (warnings repeating, blinks, calibration on the phone, head turned far) — see Phase 6 "Fix bugs"; they still need the user's real-camera check (laptop + phone). Before pushing, the user must add and commit all new files (several are untracked). Never commit or push to git."**

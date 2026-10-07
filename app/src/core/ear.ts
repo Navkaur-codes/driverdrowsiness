@@ -70,8 +70,14 @@ export function createEyeMonitor() {
       eventCounted = true
     }
 
-    // 3) PERCLOS: remember this sample, forget samples older than the window
-    samples.push({ time: nowMs, closed })
+    // 3) PERCLOS: remember this sample, forget samples older than the window.
+    //    Normal blinks are left out: a closure only counts once it lasts longer than a blink,
+    //    and then its whole duration counts (the samples since it began are marked closed).
+    const longClosure = closed && closedSeconds > CONFIG.BLINK_MAX_SECONDS
+    samples.push({ time: nowMs, closed: longClosure })
+    if (longClosure) {
+      for (const s of samples) if (s.time >= closedSince!) s.closed = true
+    }
     const windowStart = nowMs - CONFIG.PERCLOS_WINDOW_SECONDS * 1000
     samples = samples.filter((s) => s.time >= windowStart)
 

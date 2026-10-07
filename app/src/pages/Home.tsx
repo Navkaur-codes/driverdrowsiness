@@ -1,12 +1,15 @@
+import { useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Eye, Smartphone, Gauge, ShieldAlert } from 'lucide-react'
 import { CONFIG } from '../core/config'
+import { gsap, useGSAP, whenMotionAllowed } from '../animations/motion'
 
+// tech = what each part really uses (small monospace line at the bottom of the card)
 const features = [
-  { icon: Eye, title: 'Fatigue & attention', text: 'Eye closure, yawning and head direction using MediaPipe.' },
-  { icon: Smartphone, title: 'Phone detection', text: 'Pretrained YOLO spots a phone while you look away.' },
-  { icon: Gauge, title: 'Speed monitoring', text: 'GPS speed compared with your speed limit.' },
-  { icon: ShieldAlert, title: 'Risk & warnings', text: 'One combined risk level with voice warnings.' },
+  { icon: Eye, title: 'Fatigue & attention', text: 'Eye closure, yawning and head direction using MediaPipe.', tech: 'EAR · PERCLOS · MAR · head pose' },
+  { icon: Smartphone, title: 'Phone detection', text: 'Pretrained YOLO spots a phone while you look away.', tech: 'YOLO11n · ONNX · on device' },
+  { icon: Gauge, title: 'Speed monitoring', text: 'GPS speed compared with your speed limit.', tech: 'GPS · limit + 5 km/h · 3 s' },
+  { icon: ShieldAlert, title: 'Risk & warnings', text: 'One combined risk level with voice warnings.', tech: 'LOW → CRITICAL · voice' },
 ]
 
 // The four risk levels with their score ranges (from config.ts), shown as a quick legend.
@@ -20,21 +23,31 @@ const levels = [
 // Start page. Phone: one column. Laptop: introduction on the left, risk-level legend on the right,
 // and the four parts of the system in one row below.
 function Home() {
+  // Entrance: the four feature cards fade and slide up one after another (skipped with "reduce motion").
+  const cardsRef = useRef<HTMLDivElement>(null)
+  useGSAP(
+    () =>
+      whenMotionAllowed(() => {
+        const cards = gsap.utils.selector(cardsRef)('[data-card]')
+        gsap.set(cards, { y: 16, opacity: 0 }) // hide all first, so none flickers before its turn
+        gsap.to(cards, { y: 0, opacity: 1, duration: 0.45, stagger: 0.08, delay: 0.1, ease: 'power2.out', clearProps: 'transform,opacity' })
+      }),
+    { scope: cardsRef },
+  )
+
   return (
-    <section className="flex flex-col gap-8 md:gap-10 md:pt-6">
+    // Laptop: everything fits on one screen (no scrolling) down to ~660 px of visible height.
+    <section className="flex flex-col gap-8 md:gap-10">
       <div className="grid gap-8 md:grid-cols-[1.3fr_1fr] md:items-center md:gap-12">
         {/* Introduction */}
         <div className="flex flex-col gap-5">
-          <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-signal">
-            <span className="h-2 w-2 rotate-45 bg-signal" /> Driver safety monitor
-          </p>
           <h1 className="text-4xl font-bold leading-[1.05] tracking-tight text-ink md:text-6xl">
             Keep your eyes
             <br />
             on the road.
           </h1>
           <p className="max-w-md text-base text-ink-soft md:text-lg">
-            DriveSafe AI watches for drowsiness, distraction, phone use and overspeeding, combines them into one risk
+            DriveSafe watches for drowsiness, distraction, phone use and overspeeding, combines them into one risk
             level and warns you by voice. It runs in the browser on your phone or laptop.
           </p>
           <div className="flex flex-wrap gap-3">
@@ -72,16 +85,21 @@ function Home() {
         </div>
       </div>
 
-      {/* The four parts of the system */}
-      <div className="grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
-        {features.map(({ icon: Icon, title, text }, i) => (
-          <div key={title} className="flex flex-col gap-2 bg-card p-5">
-            <div className="flex items-center justify-between">
-              <Icon className="text-ink" size={22} />
-              <span className="font-mono text-xs text-faint">0{i + 1}</span>
+      {/* The four parts of the system. Hover (laptop): an orange line grows along the top, the icon tile
+          turns ink and the number turns orange — CSS only, and no movement with "reduce motion". */}
+      <div ref={cardsRef} className="grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
+        {features.map(({ icon: Icon, title, text, tech }, i) => (
+          <div key={title} data-card className="group relative flex flex-col gap-2 bg-card p-5 md:py-4 transition-colors duration-200 hover:bg-paper">
+            <span className="absolute inset-x-0 top-0 h-0.5 origin-left scale-x-0 bg-signal transition-transform duration-300 ease-out group-hover:scale-x-100 motion-reduce:transition-none" />
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-line bg-paper text-ink transition-colors duration-200 group-hover:border-ink group-hover:bg-ink group-hover:text-white">
+                <Icon size={20} />
+              </span>
+              <h2 className="flex-1 font-semibold text-ink">{title}</h2>
+              <span className="font-mono text-xs text-faint transition-colors duration-200 group-hover:text-signal">0{i + 1}</span>
             </div>
-            <h2 className="mt-2 font-semibold text-ink">{title}</h2>
             <p className="text-sm text-muted">{text}</p>
+            <p className="mt-auto border-t border-line pt-3 font-mono text-[11px] text-faint">{tech}</p>
           </div>
         ))}
       </div>

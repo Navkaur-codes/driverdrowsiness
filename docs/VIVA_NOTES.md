@@ -1,4 +1,6 @@
-# DriveSafe AI — Viva Notes
+# DriveSafe — Viva Notes
+
+**Driver Drowsiness Detection System 2.0**
 
 > Plain-language explanations and likely examiner questions.
 > Covers **Phases 1–6**. Still open: the user's real-camera demo run on laptop and phone (Task 6.9).
@@ -25,7 +27,7 @@
 ## A1. The 1-minute pitch
 "My minor project detected drowsiness with a webcam. It used MediaPipe face landmarks and the Eye Aspect Ratio, and beeped when the eyes stayed closed for 15 frames.
 
-My major project, **DriveSafe AI**, extends this into a **multimodal driver safety monitoring system** that runs in the browser of a **phone or laptop**. It:
+My major project, **DriveSafe — Driver Drowsiness Detection System 2.0**, extends this into a **multimodal driver safety monitoring system** that runs in the browser of a **phone or laptop**. It:
 - detects **drowsiness**: long eye closure, PERCLOS, yawning;
 - detects **distraction**: where the head is pointing;
 - detects a **mobile phone** with a pretrained **YOLO** model, combined with where the driver is looking;
@@ -50,7 +52,7 @@ All of these feed a transparent, rule-based **risk engine** that gives one risk 
 
 ## A4. What is new compared to the minor project?
 
-| Aspect | Minor project | Major project (DriveSafe AI) |
+| Aspect | Minor project | Major project (DriveSafe) |
 |---|---|---|
 | Platform | Python script on a Windows laptop | Web app on phone **and** laptop (browser) |
 | Face points | MediaPipe Face Mesh | MediaPipe Face Landmarker (same 478-point numbering) |
@@ -145,10 +147,20 @@ Frame counting depends on device speed: 15 frames is 0.5 s at 30 FPS but 1.5 s a
 2. EAR below the limit → eye **closed**; the app remembers *when* it closed.
 3. Closed **≥ 1.5 s** → **drowsy**, counted as **one** eye-closure event however long it lasts.
 4. Eyes open → timer resets. No face → timer resets (same as the minor project).
-5. In parallel, **PERCLOS** = % of the last 60 s the eyes were closed. It is shown only after 30 s of data exist (see Part E).
+5. In parallel, **PERCLOS** = % of the last 60 s the eyes were closed. It is shown only after 30 s of data exist (see Part E). Normal blinks (closed ≤ 0.5 s) are left out *(07 Oct)*.
 
 **Q: What is PERCLOS and why add it?**
 PERcentage of eye CLOSure over a time window (60 s). It is a widely used fatigue measure in driver-monitoring research, and it catches slow, frequent eye closing that the single long-closure check can miss.
+
+**Q: What happens to EAR when the driver turns the head far left or right?** *(bug fix, 07 Oct)*
+The eye on the far side goes behind the nose; MediaPipe cannot see it and guesses its points, which collapse, so EAR drops as if the eyes were closed → a false DROWSY! (the minor project has the same weakness). Now the eyes are judged only while the head is within ±25° of the calibrated road position (`EYE_CHECK_MAX_YAW_DEG`); beyond that the turn is reported as **looking away** (DISTRACTED!). Looking **down** is not excluded, because a drowsy driver's head often drops while the eyes close — that must still be DROWSY.
+
+**Q: Doesn't drowsiness overshadow the other problems (phone, looking away)?**
+- **Status label and voice warnings — no.** Each event gets its own warning: in a test trip with 1 eye closure, 6 glances away and 1 phone use, the app spoke 1 drowsy, 6 eyes-on-road and 1 phone warning. DROWSY! is shown first only when two problems happen at the **same moment**, because closed eyes means the driver sees nothing at all.
+- **"Main risk" — partly yes, by design.** PERCLOS remembers eye closures for 60 s, so after a closure the drowsy factor keeps a few points and can stay the main risk for up to a minute (and in the trip report one closure can outweigh several short glances). I kept this deliberately (07 Oct): repeated eye closures are the strongest sign of fatigue, and fatigue does not disappear the moment the eyes open. Counting PERCLOS only from 15 % is a tuning option for future work.
+
+**Q: Why are blinks left out of PERCLOS?** *(user decision, 07 Oct)*
+Normal blinking alone gave about 5 % PERCLOS, so an alert driver always had some drowsiness risk on screen. Now a closure counts only once it lasts longer than 0.5 s (`BLINK_MAX_SECONDS`), and then its **whole** duration counts (the frames since it began are re-marked as closed). So an alert driver reads 0 %, while slow eye closures (a real sign of tiredness) still count in full. Trade-off: this differs from textbook PERCLOS, which includes blinks.
 
 **Q: Why a web app instead of Python?**
 - In a car, drivers have phones, not laptops.
@@ -206,6 +218,7 @@ Browsers allow camera and GPS only on secure pages (HTTPS or `localhost`). For p
   - the average head angles = **"road" position**.
 - **Fails safely:** too few face frames, or unrealistic values (eyes closed) → the fixed default limits are used.
 - It runs at the start and at every **Start Trip**, and the **Recalibrate** button repeats it.
+- **The eyes are not judged during the 3 s** *(bug fix 07 Oct)*: on a phone the camera looks up at the face, so open eyes can have EAR below the fixed 0.3 → the app showed DROWSY! before calibration finished. Now the eye check starts only after calibration (with the personal limit, or the default if it failed). **Head direction** is treated the same way: until the "road" position is known, a visible face counts as looking at the road (otherwise a phone below the face showed "Looking up" → DISTRACTED!). No face still counts as away.
 
 **Q: Why does the status label show only one state?**
 A driver must understand the screen in one glance, so it shows the **most serious** current problem: DROWSY! > PHONE! > DISTRACTED! > OVERSPEED! > No face > YAWNING > Eyes closed > Awake. The risk engine (Phase 4) combines all problems properly.
@@ -270,7 +283,7 @@ Combining evidence (object + gaze direction + time) gives fewer false alarms tha
 **In simple words:** "The brain of the system. It looks at everything at once (eyes, yawning, head, phone, speed) and gives **one risk score (0–100)** and a level. Instead of the minor project's same beep, it **speaks a warning that fits the problem**, without nagging."
 
 **Q: How is the risk score calculated?**
-- Each problem gets a **severity 0–1**, e.g. eyes closed 1 s = 0.5, 2 s = 1.0.
+- Each problem gets a **severity 0–1**, e.g. eyes closed 1 s = 0.5, 2 s = 1.0. A normal blink (closed ≤ 0.5 s, `BLINK_MAX_SECONDS`) adds no drowsy risk *(bug fix 07 Oct: before, every blink briefly raised the Drowsiness bar)*.
 - Each problem has **maximum points** by danger:
 
   | Problem | Max points | Why |
@@ -319,7 +332,7 @@ They adapt to:
 
 **Q: How do you stop warnings from becoming annoying?**
 - One message at a time, most dangerous first.
-- The same message is not repeated within **20 s** (8 s for critical).
+- The same message is not repeated within **20 s** (8 s for critical). Exception *(bug fix, 07 Oct)*: a **new episode** of drowsiness, phone use, looking away or overspeed (the problem ended and started again) is always warned about; the cooldown only stops repeats while one episode continues. Each episode already needs 1.5–3 s to start, so a flickering signal cannot cause rapid repeats. Mild tiredness (yawns / PERCLOS) changes slowly, so it keeps the plain cooldown.
 - If the top problem was just warned about, the app **stays quiet** rather than saying something less important.
 - **At a red light** (< 5 km/h): no "eyes on the road" or phone warnings. *(User decision.)*
 - **Tested:** eyes closed for 45 s → exactly 3 warnings at 0, 20, 40 s.
@@ -426,6 +439,7 @@ Every frame adds each problem's **points × time** to its total; the biggest tot
 | Animations vs FPS (Phase 6) | Same scripted 20 s scenario, animations on vs off | On 15.5 / 15.5 vs off 14.7 / 13.8 FPS: no slowdown |
 | Full demo trip (Phase 6) | Fake camera, demo steps 5, 6, 7, 9, 10 | Report matched exactly; CSV/JSON correct; no app bugs |
 | Settings features (Phase 6) | Headless Chrome: quick buttons, export all, delete all (Cancel / OK), wake lock | All correct; wake lock requested only when the setting is on |
+| Bug fixes (07 Oct) | Real modules with scripted signals: repeated episodes of each warning type, blinks vs real closures, calibration on a phone-like EAR / head angle, head turned far with a collapsed eye | All bugs reproduced first, then gone after the fix; old behaviour (one long episode, Phase 1 PERCLOS 25 %, real closures) unchanged |
 | Live | My own tests on laptop + Android phone after each phase | ✅ Phases 1–5 (Phase 6 real-camera run pending) |
 
 ---
@@ -440,6 +454,12 @@ Every frame adds each problem's **points × time** to its total; the biggest tot
 | "Stay alert" never triggered at 2 yawns | The limit was written as 0.67, but 2 ÷ 3 = 0.666… < 0.67 | Write it as a plain count: **2 yawns** |
 | One blink looked like **heavy fatigue** at the start | PERCLOS over only a few seconds of data (a 3 s blink = 15 %) → false warning, false CRITICAL | PERCLOS shown only after **30 s** of data |
 | My expected risk table was wrong (said HIGH, engine said CRITICAL) | I forgot my own ×1.2 high-speed rule | Fixed the **design notes**; the engine was right |
+| Drowsy (and phone / looking-away / overspeed) warning spoken **only once** if it happened again soon *(07 Oct, my test)* | The 20 s cooldown also blocked a **new** episode | A new episode is always warned; the cooldown only stops repeats during one episode |
+| The Drowsiness bar jumped on **every blink** *(07 Oct)* | Any closure turned into drowsy points (0.3 s blink = 9 points) | Closures ≤ 0.5 s add no points (`BLINK_MAX_SECONDS`) |
+| Normal blinking kept a small drowsy risk on screen *(07 Oct)* | PERCLOS counted blink time (~5 %) | Blinks left out of PERCLOS; a longer closure counts in full *(my decision)* |
+| On the phone, **DROWSY!** before calibration finished *(07 Oct)* | During the 3 s the fixed 0.30 EAR limit was used; a phone camera looks up at the face, so open eyes read below 0.30 | Eyes are judged only after calibration |
+| On the phone, possible **DISTRACTED!** at the start *(07 Oct)* | No "road" head position before calibration → raw angles ("Looking up") | During calibration a visible face counts as looking at the road |
+| Head turned far left/right → **"Eyes closed" / DROWSY!** *(07 Oct)* | The far eye hides behind the nose; MediaPipe guesses its points, they collapse and EAR drops (the minor project has the same weakness) | Eyes judged only within ±25° (`EYE_CHECK_MAX_YAW_DEG`); the turn is reported as looking away |
 
 **Not bugs, but environment issues seen in testing:** the "connection is not private" warning (self-signed development certificate), and the in-app test browser pausing drawing when hidden.
 
@@ -460,6 +480,9 @@ Every frame adds each problem's **points × time** to its total; the biggest tot
 | **1 sample per second** *(user-approved)* | Trips must fit in ~5 MB of browser storage |
 | **Safety = 100 − average risk − event penalties** *(user-approved)* | Fair for short trips |
 | **PERCLOS only after 30 s** | Bug fix (Part E) |
+| **Blinks (≤ 0.5 s) ignored** in drowsy points and PERCLOS *(07 Oct, my decision)* | An alert driver should show no drowsiness risk; differs from textbook PERCLOS, which includes blinks |
+| **Eyes not judged** during calibration or with the head turned > 25° *(07 Oct)* | EAR is unreliable then (unknown personal limit / hidden eye) |
+| **Kept:** red-light silence and PERCLOS-based drowsy risk at any level *(07 Oct, my decision)* | Checked after my questions; both work as designed (see Q&A on drowsiness overshadowing) |
 | **Demo modes** (speed slider, Simulate phone) | Every feature can be shown indoors; each feature has a fallback |
 | **Detection/risk numbers in `config.ts`** | Transparent; ready for tuning experiments (small UI constants are named at the top of their own file) |
 | **Light theme** replaced the dark one *(user request)* | Readable in daylight; colours defined once as tokens in `index.css` |
@@ -594,7 +617,7 @@ Every frame adds each problem's **points × time** to its total; the biggest tot
 - **One helper file, `src/animations/motion.ts`:**
   - It sets up `useGSAP`, a React hook that runs GSAP code and **undoes it automatically** when the component disappears (no leftover animations or memory leaks).
   - **`whenMotionAllowed(animate)`** runs an animation only if the device setting **"reduce motion"** is off. People with motion sensitivity (Windows "Animation effects" off, Android "Remove animations", iPhone "Reduce Motion") get a static page that still shows the final state.
-- **Rules every animation follows:** it never touches the detection loop or the `DriverSignals` data, and it runs only when something changes (a page opens, the level changes), never per video frame. The Live-page animations (entrance, ring pulse, banner) and the page fade only change `transform` / `opacity`, which the browser's graphics chip (GPU) can animate cheaply; the Report count-up changes the number text, and the score ring animates the SVG `stroke-dashoffset`.
+- **Rules every animation follows:** it never touches the detection loop or the `DriverSignals` data, and it runs only when something changes (a page opens, the level changes), never per video frame. The Live-page animations (entrance, ring pulse, banner) and the page fade only change `transform` / `opacity`, which the browser's graphics chip (GPU) can animate cheaply; the Report count-up changes the number text, and the score ring animates the SVG `stroke-dashoffset`. The Home page's four feature cards *(07 Oct)* also slide in one after another (GSAP, `transform` / `opacity`), and their hover effect (orange top line, dark icon tile) is plain CSS — no JavaScript runs on hover.
 
 | Question | Answer |
 |---|---|

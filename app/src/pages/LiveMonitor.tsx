@@ -212,10 +212,19 @@ function LiveMonitor() {
             const calibration = calibrator.getResult() // personal values, or fixed fallback values
 
             // 4) Detectors, using the (personal) thresholds
-            const eyes = eyeMonitor.update(ear, now, calibration.earThreshold)
-            const yawn = yawnMonitor.update(mar, now, calibration.marThreshold)
+            // While calibrating, the personal EAR limit is not known yet: the fixed 0.3 can be above a
+            // phone camera's normal open-eye EAR (false DROWSY!), so the eyes are judged only afterwards.
+            const calibrating = calibrator.getState() === 'calibrating'
             const pose = rawPose ? relativePose(rawPose, calibration.neutralPose) : null
-            const attention = attentionMonitor.update(pose, now)
+            // Head turned far left/right: the far eye is hidden, so EAR is not reliable (false "closed").
+            // The eyes are not judged then; the turn itself is caught by the attention check below.
+            const headTurned = pose !== null && Math.abs(pose.yaw) > CONFIG.EYE_CHECK_MAX_YAW_DEG
+            const eyes = eyeMonitor.update(calibrating || headTurned ? null : ear, now, calibration.earThreshold)
+            const yawn = yawnMonitor.update(mar, now, calibration.marThreshold)
+            // Same for head direction: the "road" position is not known yet while calibrating, so a face
+            // counts as looking at the road (the driver is asked to). No face still counts as away.
+            const attentionPose = calibrating && pose ? { yaw: 0, pitch: 0, roll: 0 } : pose
+            const attention = attentionMonitor.update(attentionPose, now)
 
             // 5) YOLO phone detection: only every PHONE_DETECT_INTERVAL_MS, and never two runs at once.
             //    In between, the last result is reused.

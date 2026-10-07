@@ -1,6 +1,8 @@
-# DriveSafe AI — User Guide
+# DriveSafe — User Guide
 
-> How to use DriveSafe AI: live monitoring, risk level, voice warnings, trips, Trip Report, History and Settings.
+**Driver Drowsiness Detection System 2.0**
+
+> How to use DriveSafe: live monitoring, risk level, voice warnings, trips, Trip Report, History and Settings.
 > Last updated: 2026-10-07.
 
 ---
@@ -26,11 +28,11 @@
 
 ## 1. What the app does
 
-DriveSafe AI watches the driver through the phone's (or laptop's) **front camera** and checks the **speed** with GPS. It warns the driver with **voice messages** when it sees:
+DriveSafe watches the driver through the phone's (or laptop's) **front camera** and checks the **speed** with GPS. It warns the driver with **voice messages** when it sees:
 
 | Problem | How it is detected |
 |---|---|
-| **Drowsiness** | Eyes closed for 1.5 s or more. Eyes closed too often (PERCLOS ≥ 15 %, only after the first 30 s) gives an early "Please stay alert." warning. |
+| **Drowsiness** | Eyes closed for 1.5 s or more. Eyes closed too often (PERCLOS ≥ 15 %, only after the first 30 s; normal blinks are not counted) gives an early "Please stay alert." warning. |
 | **Yawning** | Mouth wide open for 1.5 s or more |
 | **Looking away** | Head turned left / right / down / up, or face not visible, for 2 s or more |
 | **Phone use** | A phone is visible **and** you look away from the road for 1.5 s or more |
@@ -134,6 +136,7 @@ If a passenger is in view, set **Driver's seat** in Settings (up to 3 faces are 
 ### 8.1 Calibration (first 3 seconds)
 When your face appears (and at every Start Trip), the banner says **"Calibrating — look at the road normally (3 s)…"**.
 - **Look at the road normally**, as you would while driving, with eyes open and mouth closed.
+- During these 3 seconds the app does **not** check for closed eyes or looking away yet (it is still learning your normal eye opening and head position). Leaving the camera view still counts as "Away".
 - The banner then shows **"Calibrated · EAR limit 0.xx · MAR limit 0.xx"**. These are **your personal** eye and mouth limits; your normal head position is also remembered as "the road".
 - If it says **"Calibration failed"** (amber), the app uses default limits. Face the camera and tap **Recalibrate**.
 - Tap **Recalibrate** whenever you change your seat or the phone position.
@@ -165,7 +168,8 @@ The tiles are in four labelled groups: **Fatigue · eyes and mouth**, **Attentio
 |---|---|
 | EAR | How open your eyes are (lower = more closed). Hint = your personal "closed" limit. |
 | Eyes closed | Seconds your eyes have been closed right now (drowsy at 1.5 s). |
-| PERCLOS | % of the last 60 s your eyes were closed (tiredness measure). Shows 0 % during the **first 30 s** (and the first 30 s of each trip), until there is enough data. |
+| Eyes closed (note) | The eyes are only checked while your head faces roughly forward (within 25° left/right). When you turn your head far to the side, the app shows **Looking left/right** (and DISTRACTED! after 2 s) instead of "Eyes closed". |
+| PERCLOS | % of the last 60 s your eyes were closed (tiredness measure). **Normal blinks (≤ 0.5 s) are not counted**, so an alert driver reads 0 %. Shows 0 % during the **first 30 s** (and the first 30 s of each trip), until there is enough data. |
 | Drowsy events | How many times your eyes stayed closed ≥ 1.5 s. |
 | MAR | How wide your mouth is open (higher = more open). |
 | Yawns | Number of yawns, how many in the last 10 min, and the last yawn's length. |
@@ -195,7 +199,7 @@ The tiles are in four labelled groups: **Fatigue · eyes and mouth**, **Attentio
 | Risk CRITICAL (several problems together) | "High risk detected. Please slow down and stay alert." *(+ two beeps)* |
 
 - **One message at a time**, the most dangerous problem first.
-- The **same message is not repeated within 20 s** (8 s for critical).
+- The **same message is not repeated within 20 s** (8 s for critical). Exception: when a problem **ends and then happens again** (drowsy, phone use, looking away or overspeed), the warning is given again straight away. "Please stay alert" (mild tiredness) keeps the 20 s wait.
 - If the same problem happens **again within 5 minutes**, the message becomes **stronger**, e.g. *"Warning again. You appear drowsy. Please take a break."* *(+ tone)*
 - **At a red light** (speed below 5 km/h) the app does **not** warn about looking away or the phone. Drowsiness, overspeed, "stay alert" and critical warnings still work. If the speed is unknown (no GPS fix), all warnings work.
 - With **Voice warnings off**, you get a tone + the message on screen instead.
@@ -251,6 +255,7 @@ Each problem adds **points** depending on how serious it is right now:
 | Looking away | 40 |
 | Yawning | 20 |
 
+- **Drowsy points** come from the current eye closure (a normal blink ≤ 0.5 s adds nothing; full at 2 s) **or** from PERCLOS (full at 30 %), whichever is higher. PERCLOS remembers closures for 60 s, so after closing your eyes the Drowsiness bar keeps a few points and "Main risk" can stay **Drowsiness** for up to a minute — this is intended (tiredness doesn't vanish when the eyes open).
 - **Score** = the total, capped at 100. **LOW** < 25 ≤ **MEDIUM** < 50 ≤ **HIGH** < 75 ≤ **CRITICAL**.
 - **Stopped** (< 5 km/h): looking away and the phone count only 30 %. **Above 60 km/h:** they count 120 % (only when the speed is known).
 - During phone use, looking away is **not counted twice**.
@@ -311,7 +316,8 @@ Each problem adds **points** depending on how serious it is right now:
 | No sound | Check the volume and that the tab isn't muted; open Live by tapping a button (not by typing the URL); run **Settings → Test warnings**. |
 | Speed shows `--` or "low GPS accuracy" | Normal indoors. Use GPS near a window, outside, or while driving, or switch to **Simulation**. |
 | "location permission denied" | Allow Location for the site in the browser settings, then reopen Live. |
-| No "eyes on the road" / phone warning in a demo | The speed is 0 km/h (treated as stopped). Move the slider above 5 km/h. |
+| No "eyes on the road" / phone warning in a demo | The speed is 0 km/h (treated as stopped). Move the slider above 5 km/h (e.g. 40). Above the limit + 5 km/h, looking away or the phone together with overspeed quickly becomes **CRITICAL**, so you then hear "High risk detected…" after the first message. |
+| "Eyes closed" / DROWSY! when turning the head far | Should not happen any more: the eyes are not checked when the head is turned more than 25° left/right. If it still happens at smaller turns, note the **Head yaw** value and report it (the limit `EYE_CHECK_MAX_YAW_DEG` can be lowered). |
 | Phone tile shows "phone detection off" | The YOLO model failed to load. Reload the page; "Simulate phone" still works for demos (turn on **Demo mode** in Settings). |
 | Report says "could not be saved to History" | Browser storage is full or blocked (e.g. private mode). Download the CSV / JSON now; delete old trips in History to free space. |
 | A trip is missing from History | Only the last 10 are kept, and trips are per device/browser. Clearing browser data or using private mode removes them. |

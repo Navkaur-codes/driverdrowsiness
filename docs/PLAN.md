@@ -1,4 +1,6 @@
-# DriveSafe AI — Revised Major-Project Plan (v3: complete system by tomorrow)
+# DriveSafe — Revised Major-Project Plan (v3: complete system by tomorrow)
+
+**Driver Drowsiness Detection System 2.0** *(renamed from "DriveSafe AI" on 2026-10-07)*
 
 ## Context
 The minor project, `D:\driverdrowsiness\drowsyfinal.py`, is a desktop Python script:

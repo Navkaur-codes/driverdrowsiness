@@ -56,6 +56,9 @@ export const CONFIG = {
 
   // Head turned more than this (left/right), compared with the calibrated "road" position = looking away.
   YAW_LIMIT_DEG: 25,
+  // Eyes are judged (EAR) only while the head is turned less than this. Further turned, the far eye
+  // is hidden behind the nose, MediaPipe guesses its points and EAR drops as if the eyes were closed.
+  EYE_CHECK_MAX_YAW_DEG: 25,
   // Head tilted down more than this = looking down (lap / phone).
   PITCH_DOWN_LIMIT_DEG: 20,
   // Head tilted up more than this = looking up.
@@ -103,6 +106,9 @@ export const CONFIG = {
 
   // When each factor's severity reaches 1.0 (full points)
   DROWSY_FULL_CLOSURE_SECONDS: 2, // eyes closed this long
+  // A normal blink lasts ~0.1–0.4 s: closures up to this long add no drowsy risk
+  // and are not counted in PERCLOS (ear.ts)
+  BLINK_MAX_SECONDS: 0.5,
   DROWSY_FULL_PERCLOS: 30, // or PERCLOS this high (%)
   YAWN_FULL_PER_10MIN: 3, // or this many yawns in 10 minutes
   DISTRACTION_FULL_SECONDS: 3, // looking away this long

@@ -1,4 +1,6 @@
-# DriveSafe AI — Architecture
+# DriveSafe — Architecture
+
+**Driver Drowsiness Detection System 2.0**
 
 How the app is built and how data flows through it. The diagrams are written in **Mermaid**: GitHub (and VS Code with a Mermaid preview) draws them as pictures.
 
@@ -67,12 +69,12 @@ The Live page runs one loop (`requestAnimationFrame`, `LiveMonitor.tsx`). The nu
 | 1 | Find the driver's face (478 points). With several faces: the **driver's seat** side, or the largest face | `faceTracker.ts` |
 | 2 | Raw measurements: **EAR** (eyes), **MAR** (mouth), **head angles** (yaw / pitch / roll) | `ear.ts`, `mar.ts`, `headPose.ts` |
 | 3 | **Calibration** (3 s after the face is first seen, and again at Start Trip or Recalibrate): personal eye/mouth limits and the "road" head position | `calibration.ts` |
-| 4 | Detectors with time rules: eyes closed ≥ 1.5 s, PERCLOS, yawn ≥ 1.5 s, looking away ≥ 2 s | `ear.ts`, `mar.ts`, `attention.ts` |
+| 4 | Detectors with time rules: eyes closed ≥ 1.5 s, PERCLOS (blinks ≤ 0.5 s not counted), yawn ≥ 1.5 s, looking away ≥ 2 s. **The eyes are not judged** during calibration or while the head is turned > 25° left/right (the hidden eye gives a false "closed"); during calibration a visible face counts as looking at the road | `ear.ts`, `mar.ts`, `attention.ts` |
 | 5 | **YOLO** phone detection, only every 250 ms and never two runs at once; then the phone-use rule (phone **and** looking away **and** ≥ 1.5 s) | `phoneDetector.ts`, `phoneEvent.ts` |
 | 6 | **Speed** from GPS or the demo slider → overspeed (limit + 5 km/h for ≥ 3 s), distance | `speed.ts` |
 | 7 | Write everything into **`DriverSignals`** | `signals.ts` |
-| 8 | **Risk engine**: points per factor (drowsy 60, phone 50, overspeed 50, distraction 40, yawn 20), sum capped at 100 → level. Speed context: phone and looking-away points × 0.3 when stopped (< 5 km/h), × 1.2 above 60 km/h; phone use replaces looking away (no double counting); 2 factors at high severity (≥ 0.7) → at least CRITICAL; a new level is shown only after it holds 1 s (up) / 3 s (down) | `riskEngine.ts` |
-| 9 | **Adaptive warnings**: the most important message, with cooldowns and escalation | `warnings.ts` |
+| 8 | **Risk engine**: points per factor (drowsy 60, phone 50, overspeed 50, distraction 40, yawn 20), sum capped at 100 → level. A normal blink (≤ 0.5 s) adds no drowsy points. Speed context: phone and looking-away points × 0.3 when stopped (< 5 km/h), × 1.2 above 60 km/h; phone use replaces looking away (no double counting); 2 factors at high severity (≥ 0.7) → at least CRITICAL; a new level is shown only after it holds 1 s (up) / 3 s (down) | `riskEngine.ts` |
+| 9 | **Adaptive warnings**: the most important message, with cooldowns and escalation. A **new episode** of drowsiness, phone use, looking away or overspeed is always warned (the cooldown only stops repeats during one episode); no phone / looking-away warning when stopped (< 5 km/h) | `warnings.ts` |
 | 10 | **Trip recording** (only while a trip is running) | `logger.ts` |
 
 The screen is refreshed **10 times per second** (not every frame), which keeps React cheap. All detection numbers (thresholds, timings, points) live in **`config.ts`**. While the Live page is open, the screen is kept on (`wakeLock.ts`, a Settings switch, on by default).

@@ -1,4 +1,6 @@
-# DriveSafe AI — Multimodal Driver Safety Monitoring
+# DriveSafe
+
+**Driver Drowsiness Detection System 2.0** — multimodal driver safety monitoring
 
 A 4th-year CSE major project that extends my minor project (Python + OpenCV + MediaPipe, EAR-based drowsiness detection with a fixed beep) into a **web app that runs on a phone or laptop**.
 

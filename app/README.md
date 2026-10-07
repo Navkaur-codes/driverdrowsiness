@@ -1,4 +1,6 @@
-# DriveSafe AI — web app
+# DriveSafe — web app
+
+**Driver Drowsiness Detection System 2.0**
 
 The React + TypeScript + Vite app. See the [project README](../README.md) for the overview and [docs/](../docs) for the plan and progress.
 

@@ -1,4 +1,6 @@
-# docs/CLAUDE.md — DriveSafe AI Project Guide (progressive)
+# docs/CLAUDE.md — DriveSafe Project Guide (progressive)
+
+**Driver Drowsiness Detection System 2.0** *(renamed from "DriveSafe AI" on 2026-10-07)*
 
 > **How this file works**
 > - The root `CLAUDE.md` holds the fixed global development rules. Always follow it.
@@ -12,9 +14,9 @@
 
 ## 0. Project Context (fixed)
 
-**DriveSafe AI** is a 4th-year CSE major project. It extends the minor project `drowsyfinal.py`, which used Python + OpenCV + MediaPipe Face Mesh + EAR with a fixed 0.3 threshold, 15 consecutive frames and a fixed beep.
+**DriveSafe — Driver Drowsiness Detection System 2.0** is a 4th-year CSE major project. It extends the minor project `drowsyfinal.py`, which used Python + OpenCV + MediaPipe Face Mesh + EAR with a fixed 0.3 threshold, 15 consecutive frames and a fixed beep.
 
-DriveSafe AI is a **mobile-first web app** (it also runs on a laptop) with these parts:
+DriveSafe is a **mobile-first web app** (it also runs on a laptop) with these parts:
 - **Fatigue and attention (MediaPipe):** EAR, eye closure, PERCLOS, MAR/yawning, head pose.
 - **Phone detection:** pretrained YOLO detects the phone *object*.
 - **Speed:** GPS overspeed against a user-set limit, with a slider for demos.
@@ -168,14 +170,14 @@ npm run dev:phone    # phone:  https://<laptop-ip>:5173 (HTTPS, self-signed)
   - **Installed:** `react-router-dom` 7, `lucide-react`; dev: `tailwindcss` 4 + `@tailwindcss/vite`, `@vitejs/plugin-basic-ssl`.
   - **Tailwind v4:** no `tailwind.config.js` is needed; `src/index.css` just has `@import "tailwindcss";` + the dark base theme.
   - **`vite.config.ts`:** plugins `react()`, `tailwindcss()`, `basicSsl()`; `server.host: true` so the phone can connect over Wi-Fi.
-  - **Cleanup:** removed the template demo files (`App.css`, `src/assets/*`, `public/icons.svg`); title set to "DriveSafe AI"; `App.tsx` is a temporary "Setup OK" page.
+  - **Cleanup:** removed the template demo files (`App.css`, `src/assets/*`, `public/icons.svg`); title set to "DriveSafe AI" (renamed to "DriveSafe — Driver Drowsiness Detection System 2.0" on 07 Oct); `App.tsx` is a temporary "Setup OK" page.
   - **Dev preview:** `.claude/launch.json` at the project root runs `npm run dev --prefix app`.
   - **Verified:** `npm run build` passes (tsc + vite). The dev server starts and serves the page over HTTPS at `https://localhost:5173`, and the network URL `https://192.168.1.11:5173` is shown.
   - **Not verified yet:** the visual page in a browser (the in-app browser preview was blocked by a policy check) and phone access. The user should test both.
 - **User rule:** do **not** use git in this project (no init/commit).
 - **Task 1.3 ✅:**
   - **Routing:** `main.tsx` wraps the app in `BrowserRouter`. `App.tsx` holds `NavBar` + `<Routes>` for `/`, `/live`, `/report`, `/history`, `/settings`.
-  - **`NavBar.tsx`:** one component. On phones it is a fixed bottom tab bar (icons + labels). From the `md` width up it becomes a top bar with the "DriveSafe AI" brand. The active link is green.
+  - **`NavBar.tsx`:** one component. On phones it is a fixed bottom tab bar (icons + labels). From the `md` width up it becomes a top bar with the "DriveSafe AI" brand (now "DriveSafe" + subline, 07 Oct). The active link is green.
   - **Pages:** `Home.tsx` has a title, a "Start Monitoring" button linking to `/live`, and 4 feature cards. The other 4 pages are placeholders.
   - **Preview helper:** a temporary `NO_SSL` env-var switch was used here. It was replaced by the fix below.
   - **Verified:**
@@ -1259,7 +1261,7 @@ Phase 5 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 5".
 
 ## Phase 6 — GSAP Polish + Final Testing + Docs
 
-**Status:** ✅ Done 2026-10-07, except the user's real-camera demo run (6.9).
+**Status:** ✅ Done 2026-10-07, except the user's real-camera demo run (6.9). User-reported bug fixes on 07 Oct (6.12) also need that run.
 
 ### 6.1 Goal
 - Fix the three open issues from earlier phases:
@@ -1289,6 +1291,7 @@ Order approved by the user on 2026-10-06: **fixes → GSAP → test → docs**.
 | 6.10 | README (install + run), architecture diagram + screenshots in `docs/` | `README.md`, `docs/ARCHITECTURE.md`, `docs/screenshots/` | ✅ |
 | 6.10b | *(added by the user, 2026-10-07)* Settings: **keep screen on** (Wake Lock), **Your data** card (count, export all, delete all), **speed-limit quick buttons**, balanced two columns | `core/wakeLock.ts` (new), `settings.ts`, `tripStore.ts`, `LiveMonitor.tsx`, `Settings.tsx` | ✅ |
 | 6.11 | Final check of VIVA_NOTES / USER_GUIDE / progress against the real code; deployment-readiness check (build, `vercel.json`) | `docs/*` | ✅ (07 Oct) |
+| 6.12 | *(user-reported, 2026-10-07)* Bug fixes: warnings repeat per new episode; blinks ignored (drowsy points + PERCLOS); eyes / head direction not judged during calibration; eyes not judged with the head turned > 25°. Checked, kept: red-light rule, PERCLOS-based "Main risk" | `warnings.ts`, `riskEngine.ts`, `ear.ts`, `config.ts`, `LiveMonitor.tsx` | ✅ (real-camera check: user) |
 
 ### 6.3 Key technical decisions *(planned)*
 - **GSAP is polish only** (approved stack, 2026-10-03). Animations change only CSS `transform` / `opacity` (cheap for the browser) and never touch the detection loop or `DriverSignals`.
@@ -1333,7 +1336,7 @@ Order approved by the user on 2026-10-06: **fixes → GSAP → test → docs**.
   - **Risk-level colours** are darker so they can be read on white: LOW `#2e9a5c`, MEDIUM `#e0a500`, HIGH `#e2661a`, CRITICAL `#d1311f` (`RiskRing.tsx`, `TripReport.tsx`, `TripCharts.tsx`, `Home.tsx`).
   - **Report, History, Settings, TripCharts, MetricTile, CameraView:** a mechanical class mapping only (e.g. `bg-slate-900 -> bg-card`, `text-slate-400 -> text-muted`, `rounded-xl -> rounded-lg`); **structure and layout unchanged**. Charts got light axis/grid/tooltip colours; the event bars are ink-black. The camera box stays dark (`bg-ink`) with light text, because the video is dark. Settings icons are all ink.
   - **StatusChip:** calm states are light tints; dangerous states (PHONE!, DROWSY!, DISTRACTED!, OVERSPEED!) are **solid colour with white text** so they stand out at a glance. **AlertBanner:** urgent = solid red; normal = white card with an amber left edge.
-  - **NavBar:** light bar, a small rotated orange square + "DriveSafe AI" wordmark; on a laptop the active page has a grey pill.
+  - **NavBar:** light bar, a small rotated orange square + "DriveSafe AI" wordmark (now "DriveSafe" with the subline "Driver Drowsiness Detection System 2.0", 07 Oct); on a laptop the active page has a grey pill.
   - **Home (rewritten):** laptop = two columns: a big headline ("Keep your eyes on the road."), a short description, **Start Monitoring** + **Trip history** buttons and a privacy line on the left; a **risk-level legend** (LOW/MEDIUM/HIGH/CRITICAL with score ranges read from `CONFIG.RISK_*_FROM`) on the right; the four system parts in one row below. Phone = the same content in one column.
   - **Live (layout):**
     - Laptop grid `md:grid-cols-[1.7fr_1fr]`: **camera** top-left; the **driver panel** (trip bar, calibration, warning, risk ring, status, demo controls) on the right with `md:row-span-2` + **`md:sticky md:top-4`** (stays visible while scrolling); the **tiles below the camera**.
@@ -1502,6 +1505,50 @@ Order approved by the user on 2026-10-06: **fixes → GSAP → test → docs**.
     - **Live:** status line "… · driver: right seat".
     - No console errors. `tsc`, lint and build are clean.
   - **Not verified (user):** a real test with two people in the camera (driver + passenger) on the phone and laptop.
+
+- **Bug fix (2026-10-07, reported by the user): "drowsy" spoken only once.**
+  - **Cause:** `createWarningManager` (`warnings.ts`) applied the 20 s `WARNING_COOLDOWN_SECONDS` from the last spoken drowsy warning, so a **new, separate** closure within 20 s returned `null` → no voice, no beep. Reproduced with the real `ear.ts` + `riskEngine.ts` + `warnings.ts` in the browser: closures at 0 / 10 / 40 / 50 s → warned only at 0 and 40 s.
+  - **Fix (warnings.ts only):** first a `wasDrowsy` flag (drowsy only); then, after the user asked to check all warnings, generalised: `EPISODE_TYPES = ['drowsy', 'phone', 'distraction', 'overspeed']` + `activeBefore` (types active on the previous update). A type that is top priority and was **not** active on the previous update is a new episode → its cooldown is skipped. `critical` (8 s cooldown, a level that can move up/down) and `mild` (slow PERCLOS / yawn-rate state that could hover at its limit) keep the plain cooldown. Escalation wording unchanged.
+  - **Why it cannot nag:** each episode type already needs persistence to become active (drowsy 1.5 s, phone 1.5 s, distraction 2 s, overspeed 3 s), and each new episode is also counted as a new event in the report → "every counted event gets a warning".
+  - **Verified (real `ear` / `mar` / `attention` / `phoneEvent` / `speed` / `riskEngine` / `warnings` modules in the browser, 30 FPS simulated):**
+    - Separate episodes at 0 / 10 / 40 s: before → the 10 s one silent for drowsy, distraction, phone, overspeed; after → all warned (escalated from the 2nd).
+    - Continuous 45 s episode of each type → 0 / 20 / 40 s (unchanged Phase 4 behaviour).
+    - Red-light rule (3 km/h, phone + looking down) → silent; phone flickering every 0.5 s → no phone warnings (never reaches 1.5 s), distraction once per 20 s; yawns → mild every 20 s; critical every 8 s — all unchanged.
+    - Build + lint clean. **Not verified (user):** hearing it live with the real camera.
+
+- **Bug fix (2026-10-07, reported by the user): the Drowsiness bar moved on every blink.**
+  - **Cause:** `computeSeverities` (`riskEngine.ts`) used `closedSeconds / DROWSY_FULL_CLOSURE_SECONDS` for any closure, so a 0.3 s blink = 9 drowsy points (bar ~15 %, score up, "Main risk" could flip to Drowsiness, and a little drowsiness risk went into the trip's average risk). Events, warnings and the status chip were not affected (they start at 1.5 s).
+  - **Fix:** new `CONFIG.BLINK_MAX_SECONDS = 0.5`; in `computeSeverities`, a closure ≤ 0.5 s counts as 0 s. Longer closures keep the old points.
+  - **Verified (real modules in the browser):** drowsy points by closure 0.1 / 0.3 / 0.5 s → 0, 0.6 → 18, 1 → 30, 1.5 → 45, 2 → 60; a 3 s closure → "You appear drowsy" at 1.5 s, HIGH at 2.7 s after the closure began (unchanged). Build + lint clean.
+  - **Found while checking:** PERCLOS included blink time, so after 30 s normal blinking (0.2 s every 4 s ≈ 5 %) gave a steady ~11 drowsy points (LOW). Options: A leave it (textbook PERCLOS includes blinks) / B leave blinks out. **User chose B (07 Oct).**
+  - **Change B (`ear.ts` only, + config comment):** `longClosure = closed && closedSeconds > BLINK_MAX_SECONDS`; the sample is pushed with `closed: longClosure`, and when `longClosure` is true the samples since `closedSince` are re-marked `closed = true`, so the first 0.5 s of a long closure also counts. Closure timer, eye state and events unchanged.
+  - **Verified (real `ear.ts` in the browser):** blinks only (0.2 s/4 s and 0.4 s/3 s) → 0 %; 15 s closed of 60 s → 25.0 % at 30 and 10 FPS (Phase 1 check unchanged); blinks + three 1 s closures → 5.0 %; 0.8 s closures every 4 s → 20.4 % (still triggers "Please stay alert"). Build + lint clean. **Not verified (user):** live, with the real camera.
+
+- **Bug fix (2026-10-07, reported by the user): on the phone, DROWSY! before calibration finished.**
+  - **Cause:** calibration starts on the first face frame and lasts 3 s; until it finishes `calibrator.getResult()` returns `DEFAULT_CALIBRATION` (EAR limit 0.30, tuned on the laptop webcam). The eye monitor already judged the eyes with it. A phone camera looks up at the face, so the normal open-eye EAR can be < 0.30 → "closed" from the first frame → DROWSY! at 1.5 s (+ drowsy event + "You appear drowsy"), back to open at 3 s with the personal limit.
+  - **Fix (`LiveMonitor.tsx`, step 4):** `const calibrating = calibrator.getState() === 'calibrating'`; `eyeMonitor.update(calibrating ? null : ear, …)`. `null` already means "no reading" (timer reset, eyes open, sample not added to PERCLOS). The EAR tile and calibration still get the real EAR.
+  - **Verified:** simulation with the real `calibration.ts` + `ear.ts`, open-eye EAR 0.26 ± 0.01: before → calibrating/closed at 0 s, DROWSY! at 1.5 s, 1 event; after → open throughout, 0 events, limit 0.20 from 3 s. Live page loads, no console errors; build + lint clean. **Not verified (user):** the real phone.
+  - **Same fix for head direction (user asked, 07 Oct):** before calibration `neutralPose` is null, so the raw angles were used; with a phone below the face the road position reads e.g. pitch +28° → "up" → DISTRACTED! at 2 s + a false distraction event. `null` could not be used here (null = no face = "away" = a distraction), so `attentionPose = calibrating && pose ? { yaw: 0, pitch: 0, roll: 0 } : pose` is passed to `attentionMonitor.update`. The yaw/pitch tiles still show `pose`. Phone use (needs looking away) is also not triggered during the 3 s.
+    - **Verified (real `calibration` / `headPose` / `attention`):** road pose yaw 3 / pitch 28: before → up, DISTRACTED! at 2.0 s, 1 event; after → focused during calibration, 0 events; a real look left 6–9 s → DISTRACTED! at 8 s, 1 event; face lost during calibration → away + DISTRACTED! as before. Live page loads (only MediaPipe's info line); build + lint clean. **Not verified (user):** the real phone.
+
+- **Bug fix (2026-10-07, reported by the user): head turned far left/right → "Eyes closed" / DROWSY!.**
+  - **Cause:** EAR uses the 2-D eye points. At a large yaw the far eye is hidden behind the nose; MediaPipe still returns 478 points but guesses the hidden eye, whose points collapse → that eye's EAR → ~0 → the average falls below the limit → "closed", DROWSY! after 1.5 s (DROWSY! outranks DISTRACTED! in the status and warnings). The baseline `drowsyfinal.py` (lines 169–180) uses the same averaged EAR with no head check → same weakness, nothing to port. MediaPipe options (`faceTracker.ts`) are fine; no setting can make a hidden eye visible. Not measured on a real face here (camera blocked in the preview).
+  - **Fix:** `CONFIG.EYE_CHECK_MAX_YAW_DEG = 25` (same as `YAW_LIMIT_DEG`, separate so it can be tuned). In `LiveMonitor.tsx` step 4 the relative pose is now computed before the eye monitor; `headTurned = |pose.yaw| > EYE_CHECK_MAX_YAW_DEG` → `eyeMonitor.update(null, …)` ("no reading", like calibration). Pitch is not gated: a drowsy driver's head drops forward with the eyes closing, which must stay DROWSY.
+  - **Verified (real ear / attention / riskEngine / warnings, limit 0.21):** far left (yaw −50°, EAR 0.12) 5 s → before "Eyes closed" → DROWSY! + "You appear drowsy" + "High risk"; after → Left → DISTRACTED! at 2 s + "Please keep your eyes on the road". Eyes closed facing the road / head down (pitch −30°) / small turn (yaw 15°) → DROWSY! at 1.5 s in both versions. Live page loads (only MediaPipe's info line); build + lint clean. **Not verified (user):** real camera, laptop and phone.
+
+- **Check (2026-10-07, user asked "is drowsiness overpowering the other features?") — no code change, user kept the current behaviour.**
+  - **Measured (real modules, 200 s at 40 km/h: 1 eye closure 2 s, 6 glances 3 s, 1 phone use 4 s, normal blinks):** voice warnings drowsy 1 / distraction 6 / phone 1; status label seconds DROWSY! 1 / DISTRACTED! 6 / PHONE! 3 → balanced. But "Main risk" on the ring: drowsy 55 s / distraction 17 s / phone 4 s, and risk point-seconds (picks the report's main risk) drowsy 569 / distraction 371 / phone 148 → the report would say Drowsiness.
+  - **Cause:** PERCLOS keeps a closure for 60 s; even ~3 % PERCLOS adds ~7 drowsy points every moment, so ~85 % of drowsy's total came after the closure ended (also ~2 points off the safety score via the average risk).
+  - **Option offered, not chosen:** PERCLOS adds drowsy points only from 15 % (`MILD_FATIGUE_PERCLOS`), scaled to full at 30 % → same trip: main risk = Looking away; a really tired driver (6 closures in 1 min) still = Drowsiness.
+  - **Status-label priority** (DROWSY! first) kept: it only matters when two problems happen at the same moment, and closed eyes = no vision at all.
+
+- **Home page polish (2026-10-07, user requests):**
+  - **Rename:** "DriveSafe AI" → **"DriveSafe"**, subline **"Driver Drowsiness Detection System 2.0"**: `index.html` title, `NavBar.tsx` wordmark (name + subline, laptop only), Home text, all docs.
+  - **Spacing (`Home.tsx`):** the orange "Driver safety monitor" label above the headline removed; the section's extra `md:pt-6` removed (menu bar → headline 48 → 24 px, like the other pages); `md:items-center` kept so the risk-level card is centred against the introduction (37 px above and below, measured).
+  - **Feature cards:** GSAP entrance in `Home.tsx` (same pattern as the Live entrance: `whenMotionAllowed`, `gsap.set` all hidden, then `gsap.to` with `stagger: 0.08`, `clearProps`); hover with Tailwind only (`group`): an orange `bg-signal` line grows along the top (`scale-x-0 → 100`, `motion-reduce:transition-none`), the icon sits in a tile that turns ink with a white icon, the number turns orange, the card background → `paper`; a `tech` line per card (monospace, e.g. "EAR · PERCLOS · MAR · head pose").
+  - **One screen on a laptop (user: "home page becomes scrollable"):** measured 715 px of content (menu bar → card bottom + padding) vs ~640–660 px visible on a 1366×768 laptop. Changes (classes only): card header = icon tile + title + number in one row (−48 px), laptop headline `md:text-5xl` (was 6xl), intro `md:gap-4`, section `md:gap-6`, cards `md:py-4` → cards end at 605 px; fits from 620 px visible height (600 px still scrolls 14 px). The cards' slide-in cannot add a scrollbar: their grid has `overflow-hidden`.
+  - **Follow-ups (user):** (1) Home-only wider page (`max-w-7xl` via a route check in `App.tsx`) + cards pinned to the screen bottom (`justify-between`) — **reverted** ("not looking nice"); `App.tsx` is identical to git again. (2) Headline back to `md:text-6xl`, intro gap 20 px, section `md:gap-10` (40 px above the cards, as before); kept: one-row card headers, `md:py-4`, animations. Page height 667 px → fits 1280×670 (the user's laptop, Windows scaling 150 %), 1280×800, 1536×730; scrolls a few px at 1366×657 / 640.
+  - **Verified (browser; pane hidden, so GSAP's clock was stepped by hand):** card opacities 0 0 0 0 → 0.56 0.18 0 0 → … → 1 1 1 1 at ~0.8 s, no inline styles left; hover on card 2: its line `scale 1`, the others `0 1`, icon tile ink, number orange (screenshot); phone 375 px: one column, no sideways scroll. Build + lint clean. **Not verified (user):** the look on the real screens; reduce motion uses the same `whenMotionAllowed` helper already tested in Task 6.4–6.5.
 
 - **Push readiness re-check (2026-10-07, user asked "is it ready to push / deploy?"):** `.gitignore` already excluded the heavy, unneeded folders (`tools/` 1.0 GB Python venv + PyTorch model, `node_modules/` 383 MB, `dist/` 51 MB, `.claude/`). Added preventive rules: `*.tsbuildinfo`, `.vite/`, `coverage/`, `.env` / `.env.*`, `__pycache__/`, `*.pyc`, `venv/`, `.venv/`, `*.pt`, plus a note that `app/public/models/` (~51 MB) must stay committed (YOLO has no internet fallback). Upload = **76 files, ~53 MB**, largest 13.6 MB. A fresh copy of exactly those files: `npm ci` (0 vulnerabilities) + build + lint pass, `dist/models` complete. Remote `origin` = github.com/Navkaur-codes/driverdrowsiness, branch `main`. Claude did not commit or push.
 

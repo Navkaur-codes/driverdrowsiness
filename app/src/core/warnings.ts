@@ -52,20 +52,31 @@ export function activeWarningTypes(s: DriverSignals, shownLevel: RiskLevel): War
   return PRIORITY.filter((type) => active[type])
 }
 
+// Problems that come as separate EPISODES (each one is also counted as a new event).
+// A new episode is always warned about, even inside the cooldown — the cooldown only stops
+// repeats while ONE episode continues. ('mild' and 'critical' keep the plain cooldown.)
+const EPISODE_TYPES: WarningType[] = ['drowsy', 'phone', 'distraction', 'overspeed']
+
 // Decides WHEN and WHAT to warn. Pure logic (no sound), so it is easy to test.
 export function createWarningManager() {
   const lastSaid: Partial<Record<WarningType, number>> = {} // time each type was last spoken
+  let activeBefore: WarningType[] = [] // active types on the previous update
 
   // Returns a new Warning if one should be given now, otherwise null.
   function update(s: DriverSignals, shownLevel: RiskLevel, nowMs: number): Warning | null {
-    const type = activeWarningTypes(s, shownLevel)[0] // most important active problem
+    const types = activeWarningTypes(s, shownLevel)
+    const wasActive = activeBefore
+    activeBefore = types
+
+    const type = types[0] // most important active problem
     if (!type) return null
 
     // Cooldown: same type not repeated too soon. If the most important problem is cooling down,
     // stay silent (do not fall back to a less important message — that would nag the driver).
     const cooldownMs = (type === 'critical' ? CONFIG.CRITICAL_WARNING_COOLDOWN_SECONDS : CONFIG.WARNING_COOLDOWN_SECONDS) * 1000
     const previous = lastSaid[type]
-    if (previous !== undefined && nowMs - previous < cooldownMs) return null
+    const newEpisode = EPISODE_TYPES.includes(type) && !wasActive.includes(type)
+    if (previous !== undefined && nowMs - previous < cooldownMs && !newEpisode) return null
 
     // Escalation: the same problem was already warned about recently -> stronger wording
     const escalated = previous !== undefined && nowMs - previous < CONFIG.ESCALATION_WINDOW_MINUTES * 60_000

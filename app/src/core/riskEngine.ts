@@ -12,8 +12,9 @@ const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
 
 // Step 1: how serious is each factor right now? (0 = not at all, 1 = fully)
 export function computeSeverities(s: DriverSignals, recentDistractions: number): Record<RiskFactor, number> {
-  // Drowsy: eyes closed for 2 s, or PERCLOS 30 % = full severity
-  const drowsy = Math.max(s.closedSeconds / CONFIG.DROWSY_FULL_CLOSURE_SECONDS, s.perclos / CONFIG.DROWSY_FULL_PERCLOS)
+  // Drowsy: eyes closed for 2 s, or PERCLOS 30 % = full severity. A normal blink is ignored.
+  const closedSeconds = s.closedSeconds > CONFIG.BLINK_MAX_SECONDS ? s.closedSeconds : 0
+  const drowsy = Math.max(closedSeconds / CONFIG.DROWSY_FULL_CLOSURE_SECONDS, s.perclos / CONFIG.DROWSY_FULL_PERCLOS)
 
   // Yawning: 3 yawns in 10 minutes = full severity
   const yawn = s.yawnsPer10Min / CONFIG.YAWN_FULL_PER_10MIN
