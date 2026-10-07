@@ -27,10 +27,13 @@ function rotationFromMatrix(data: number[]): number[][] {
 //   pitch (around x) = atan2(r21, r22)
 //   yaw   (around y) = asin(-r20)
 //   roll  (around z) = atan2(r10, r00)
+// MediaPipe's 3D space has y pointing UP and the face looking at the camera (+z). Looking down tips the
+// face towards -y, which gives a POSITIVE atan2 angle, so the pitch sign is flipped: + pitch = looking up
+// (the convention used by attention.ts and the landmark fallback below).
 export function headPoseFromMatrix(data: number[]): HeadPose {
   const r = rotationFromMatrix(data)
   return {
-    pitch: toDegrees(Math.atan2(r[2][1], r[2][2])),
+    pitch: -toDegrees(Math.atan2(r[2][1], r[2][2])),
     yaw: toDegrees(Math.asin(clamp(-r[2][0], -1, 1))),
     roll: toDegrees(Math.atan2(r[1][0], r[0][0])),
   }
