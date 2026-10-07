@@ -97,7 +97,7 @@ None of the components is claimed to be novel. The contribution is the **integra
 | `headPose.ts` | Yaw/pitch/roll from the transformation matrix, relative to a 3 s auto-calibration at trip start (this also calibrates the EAR baseline) |
 | `attention.ts` | Focused / Left / Right / Down / Away; off-road timer; distraction event if ≥ 2 s; attention score |
 | `phoneDetector.ts` | YOLO ONNX: resize/letterbox → infer → NMS → class 67 "cell phone" boxes |
-| `phoneEvent.ts` | Phone (conf ≥ 0.4) + looking down/away + ≥ 1.5 s → possible phone-use event |
+| `phoneEvent.ts` | Phone (conf ≥ 0.4; changed to 0.25 + 1 s hold on 07 Oct) + looking down/away + ≥ 1.5 s → possible phone-use event |
 | `speed.ts` | GPS or simulated speed, smoothing, haversine distance, overspeed if > limit + 5 km/h for ≥ 3 s (with duration) |
 | `riskEngine.ts` | Weighted rules → LOW/MEDIUM/HIGH/CRITICAL + top contributing factor |
 | `warnings.ts` | Voice message choice, priority, cooldown, escalation |

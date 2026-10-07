@@ -169,6 +169,7 @@ function LiveMonitor() {
           }
         }
         let phoneBoxes: PhoneBox[] = [] // latest YOLO result, reused between YOLO runs
+        let lastPhoneSeenAt = -Infinity // time of the last YOLO run that found a phone
         let phoneBusy = false
         let lastPhoneRun = 0
         let frames = 0
@@ -232,12 +233,17 @@ function LiveMonitor() {
               phoneBusy = true
               lastPhoneRun = now
               detectObjects(phoneSession, video)
-                .then((boxes) => (phoneBoxes = boxes))
+                .then((boxes) => {
+                  phoneBoxes = boxes
+                  if (boxes.length > 0) lastPhoneSeenAt = performance.now()
+                })
                 .catch((error) => console.error('YOLO detection failed', error))
                 .finally(() => (phoneBusy = false))
             }
             // Phone-use rule: phone (YOLO or demo switch) + looking away + time
-            const phoneVisible = phoneBoxes.length > 0 || simulatePhoneRef.current
+            // (a phone seen in the last PHONE_HOLD_MS still counts, so one missed YOLO run does not reset the timer)
+            const phoneSeenRecently = now - lastPhoneSeenAt <= CONFIG.PHONE_HOLD_MS
+            const phoneVisible = phoneSeenRecently || simulatePhoneRef.current
             const phoneUse = phoneUseMonitor.update(phoneVisible, attention.attention, now)
 
             // 6) Speed: GPS or demo slider -> same overspeed / distance logic

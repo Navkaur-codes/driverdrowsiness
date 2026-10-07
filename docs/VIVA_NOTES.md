@@ -459,6 +459,7 @@ Every frame adds each problem's **points × time** to its total; the biggest tot
 | Normal blinking kept a small drowsy risk on screen *(07 Oct)* | PERCLOS counted blink time (~5 %) | Blinks left out of PERCLOS; a longer closure counts in full *(my decision)* |
 | On the phone, **DROWSY!** before calibration finished *(07 Oct)* | During the 3 s the fixed 0.30 EAR limit was used; a phone camera looks up at the face, so open eyes read below 0.30 | Eyes are judged only after calibration |
 | On the phone, possible **DISTRACTED!** at the start *(07 Oct)* | No "road" head position before calibration → raw angles ("Looking up") | During calibration a visible face counts as looking at the road |
+| Phone use detected **slowly**; tilted or far phones missed *(07 Oct)* | YOLO runs ~2×/s; one missed run restarted the 1.5 s timer (60 % hit rate → 5.2 s). Far/tilted phones scored below 0.4 (the frame is shrunk to 320 px) | A phone seen in the last 1 s still counts; confidence 0.25 (YOLO's default) → 60 % hit rate → 1.5 s |
 | Head turned far left/right → **"Eyes closed" / DROWSY!** *(07 Oct)* | The far eye hides behind the nose; MediaPipe guesses its points, they collapse and EAR drops (the minor project has the same weakness) | Eyes judged only within ±25° (`EYE_CHECK_MAX_YAW_DEG`); the turn is reported as looking away |
 
 **Not bugs, but environment issues seen in testing:** the "connection is not private" warning (self-signed development certificate), and the in-app test browser pausing drawing when hidden.

@@ -70,12 +70,16 @@ export const CONFIG = {
 
   // COCO dataset class number for "cell phone" (YOLO detects 80 classes; we keep only this one).
   PHONE_CLASS_ID: 67,
-  // Minimum YOLO confidence to accept a phone box.
-  PHONE_CONFIDENCE: 0.4,
+  // Minimum YOLO confidence to accept a phone box. 0.25 = Ultralytics' default; far-away or tilted
+  // phones often score only 0.25–0.4. A false phone alone gives no warning (phone use also needs looking away).
+  PHONE_CONFIDENCE: 0.25,
   // Boxes overlapping more than this are duplicates of the same phone (Non-Maximum Suppression).
   PHONE_NMS_IOU: 0.45,
   // Run YOLO about 4 times per second (not every frame) so face tracking stays smooth.
   PHONE_DETECT_INTERVAL_MS: 250,
+  // After YOLO sees a phone, it still counts as visible for this long. One missed YOLO run (blur, tilt)
+  // then does not restart the phone-use timer.
+  PHONE_HOLD_MS: 1000,
   // Phone visible + driver looking away/down continuously this long = 1 possible phone-use event.
   PHONE_USE_SECONDS: 1.5,
 

@@ -545,7 +545,7 @@ Add two new "senses", making the system **multimodal**:
 1. Draw the current video frame **letterboxed** into a 320×320 canvas (keep the aspect ratio, pad with grey 114).
 2. Convert to a Float32 tensor `[1, 3, 320, 320]` (RGB, 0–1).
 3. Run → output `[1, 84, 2100]`: 4 box values (cx, cy, w, h) + 80 class scores for 2100 candidate boxes.
-4. Keep candidates whose **class 67 ("cell phone")** score ≥ `PHONE_CONFIDENCE` (0.4) → simple **NMS** (IoU 0.45) → convert back to normalised video coordinates (0–1).
+4. Keep candidates whose **class 67 ("cell phone")** score ≥ `PHONE_CONFIDENCE` (0.4; 0.25 since 07 Oct) → simple **NMS** (IoU 0.45) → convert back to normalised video coordinates (0–1).
 5. Run only every `PHONE_DETECT_INTERVAL_MS` (250 ms ≈ 4 Hz), not every frame, so face tracking stays smooth. The last result is reused in between.
 6. **Fallbacks:**
    - too slow → raise the interval (1–2 Hz);
@@ -577,7 +577,7 @@ Add two new "senses", making the system **multimodal**:
 | Name | Value | Meaning |
 |---|---|---|
 | `PHONE_CLASS_ID` | 67 | COCO class "cell phone" |
-| `PHONE_CONFIDENCE` | 0.4 | Minimum YOLO score to accept a phone box |
+| `PHONE_CONFIDENCE` | 0.4 (**0.25 since 07 Oct**) | Minimum YOLO score to accept a phone box |
 | `PHONE_NMS_IOU` | 0.45 | Overlap limit for removing duplicate boxes |
 | `PHONE_DETECT_INTERVAL_MS` | 250 | Run YOLO about 4 times per second |
 | `PHONE_USE_SECONDS` | 1.5 | Phone + looking away this long = possible phone use |
@@ -1549,6 +1549,13 @@ Order approved by the user on 2026-10-06: **fixes → GSAP → test → docs**.
   - **One screen on a laptop (user: "home page becomes scrollable"):** measured 715 px of content (menu bar → card bottom + padding) vs ~640–660 px visible on a 1366×768 laptop. Changes (classes only): card header = icon tile + title + number in one row (−48 px), laptop headline `md:text-5xl` (was 6xl), intro `md:gap-4`, section `md:gap-6`, cards `md:py-4` → cards end at 605 px; fits from 620 px visible height (600 px still scrolls 14 px). The cards' slide-in cannot add a scrollbar: their grid has `overflow-hidden`.
   - **Follow-ups (user):** (1) Home-only wider page (`max-w-7xl` via a route check in `App.tsx`) + cards pinned to the screen bottom (`justify-between`) — **reverted** ("not looking nice"); `App.tsx` is identical to git again. (2) Headline back to `md:text-6xl`, intro gap 20 px, section `md:gap-10` (40 px above the cards, as before); kept: one-row card headers, `md:py-4`, animations. Page height 667 px → fits 1280×670 (the user's laptop, Windows scaling 150 %), 1280×800, 1536×730; scrolls a few px at 1366×657 / 640.
   - **Verified (browser; pane hidden, so GSAP's clock was stepped by hand):** card opacities 0 0 0 0 → 0.56 0.18 0 0 → … → 1 1 1 1 at ~0.8 s, no inline styles left; hover on card 2: its line `scale 1`, the others `0 1`, icon tile ink, number orange (screenshot); phone 375 px: one column, no sideways scroll. Build + lint clean. **Not verified (user):** the look on the real screens; reduce motion uses the same `whenMotionAllowed` helper already tested in Task 6.4–6.5.
+
+- **Phone detection check (2026-10-07, user: "very slow; a tilted or slightly far phone is not detected").**
+  - **Measured:** one YOLO run ≈ 180 ms on the laptop (single WASM thread, preview browser) → with `PHONE_DETECT_INTERVAL_MS` 250 and no overlapping runs ≈ 1 result per ~430 ms (a phone is slower). Simulation with the real `phoneEvent.ts`, driver looking down the whole time: if YOLO sees the phone in 60 % of runs → phone use after a median **5.2 s** (not 1.5 s); 40 % → median 20 s, 52 % never within 20 s.
+  - **Causes:** (1) **slow** = one missed YOLO run set `phoneVisible` false and restarted the 1.5 s timer; (2) **far** = the 640×480 frame is shrunk to 320×240 for the model (`imgsz` 320), so a phone ~1 m away is only ~20–30 px → low confidence; (3) **tilted** = COCO phones are mostly upright/handheld → lower confidence. (2) and (3) fell under `PHONE_CONFIDENCE` 0.4 (Ultralytics' default is 0.25). No sample photo with a phone was available, so (2)/(3) are reasoned, not measured.
+  - **Fix:** `PHONE_HOLD_MS: 1000` — `LiveMonitor.tsx` keeps `lastPhoneSeenAt`; a phone seen in the last second still counts as visible. Simulation with the hold: 60 % → 1.5 s, 40 % → 2.0 s (laptop) / 2.3 s (phone). `PHONE_CONFIDENCE` 0.4 → **0.25**. The phone box drawing still shows only the latest YOLO result.
+  - **False-alarm check:** official Ultralytics (`tools/yolo-venv`) with our `yolo11n.onnx`, imgsz 320, conf 0.25, on `bus.jpg` and `zidane.jpg` → no "cell phone" (other objects normal). A false phone alone gives no warning (phone use also needs looking away ≥ 1.5 s); "phone visible" adds at most 15 risk points (LOW).
+  - **Not changed (options for later):** bigger model input (imgsz 480/640: sees far phones better but ~2–4× slower per run), multi-threaded ONNX Runtime (needs cross-origin-isolation headers on the dev server and Vercel), a phone-specific trained model (future work). Build + lint clean. **Not verified (user):** a real phone, tilted and at 1–1.5 m, on laptop and phone.
 
 - **Push readiness re-check (2026-10-07, user asked "is it ready to push / deploy?"):** `.gitignore` already excluded the heavy, unneeded folders (`tools/` 1.0 GB Python venv + PyTorch model, `node_modules/` 383 MB, `dist/` 51 MB, `.claude/`). Added preventive rules: `*.tsbuildinfo`, `.vite/`, `coverage/`, `.env` / `.env.*`, `__pycache__/`, `*.pyc`, `venv/`, `.venv/`, `*.pt`, plus a note that `app/public/models/` (~51 MB) must stay committed (YOLO has no internet fallback). Upload = **76 files, ~53 MB**, largest 13.6 MB. A fresh copy of exactly those files: `npm ci` (0 vulnerabilities) + build + lint pass, `dist/models` complete. Remote `origin` = github.com/Navkaur-codes/driverdrowsiness, branch `main`. Claude did not commit or push.
 
