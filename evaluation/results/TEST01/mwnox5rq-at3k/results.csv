@@ -1,0 +1,7 @@
+id,session_id,condition,detector,tp,fp,fn,tn,accuracy,precision,recall,f1,mean_delay
+mwnox5rq-at3k-drowsiness,mwnox5rq-at3k,,drowsiness,0,0,2,2,0.5,,0,0,
+mwnox5rq-at3k-yawning,mwnox5rq-at3k,,yawning,0,0,3,1,0.25,,0,0,
+mwnox5rq-at3k-attention,mwnox5rq-at3k,,attention,0,0,3,1,0.25,,0,0,
+mwnox5rq-at3k-phone,mwnox5rq-at3k,,phone,0,0,2,1,0.3333,,0,0,
+mwnox5rq-at3k-overspeed,mwnox5rq-at3k,,overspeed,1,0,0,1,1,1,1,1,0
+mwnox5rq-at3k-risk,mwnox5rq-at3k,,risk,1,0,1,0,0.5,1,0.5,0.6667,4.29

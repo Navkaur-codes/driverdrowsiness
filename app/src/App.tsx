@@ -10,6 +10,7 @@ import { gsap, useGSAP, motionAllowed } from './animations/motion'
 // The Report page uses the Recharts library, which is large, so the Home and Live pages load faster without it.
 const TripReport = lazy(() => import('./pages/TripReport'))
 const History = lazy(() => import('./pages/History'))
+const TestResults = lazy(() => import('./pages/TestResults')) // Final plan Step 6 (also uses Recharts)
 
 function App() {
   // Soft page change: every time the address changes, the page area fades in (opacity only).
@@ -43,6 +44,7 @@ function App() {
             <Route path="/report" element={<TripReport />} />
             <Route path="/report/:id" element={<TripReport />} />
             <Route path="/history" element={<History />} />
+            <Route path="/results" element={<TestResults />} />
             <Route path="/settings" element={<Settings />} />
           </Routes>
         </Suspense>

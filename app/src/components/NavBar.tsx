@@ -1,12 +1,13 @@
 import { NavLink } from 'react-router-dom'
-import { Home, Video, FileText, History, Settings } from 'lucide-react'
+import { Home, Video, FileText, History, BarChart3, Settings } from 'lucide-react'
 
-// The 5 pages of the app, in menu order.
+// The pages of the app, in menu order (Results = test results, Final plan Step 6).
 const links = [
   { to: '/', label: 'Home', icon: Home },
   { to: '/live', label: 'Live', icon: Video },
   { to: '/report', label: 'Report', icon: FileText },
   { to: '/history', label: 'History', icon: History },
+  { to: '/results', label: 'Results', icon: BarChart3 },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 

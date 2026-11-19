@@ -1612,7 +1612,7 @@ Phase 6 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 6".
 - **Verified / not verified:** see progress.md → Final plan → Step 2.
 
 ### Step 3 — Supabase database ✅ (2026-11-19)
-- **Keys:** `app/.env` (git-ignored) holds `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (publishable key). Claude never reads them aloud or types credentials. Without them `db.ts` creates no client and the app is offline-only.
+- **Keys:** `app/.env` (git-ignored) holds `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (publishable key). Claude never reads them aloud or types credentials. Without them `db.ts` creates no client and the app is offline-only.
 - **`supabase/schema.sql`** (run by the user in the SQL Editor; safe to re-run):
   - `participants` (id, code, glasses, beard, head_covering, notes), `sessions` (id, participant_id → participants, device, lighting, lux, eyewear, passenger, created_at), `trips` (id, session_id → sessions or null, started_at, ended_at, totals jsonb, summary jsonb), `trip_events` (id = trip id + "-" + index, trip_id → trips, type, start_s, end_s, duration_s, speed_kmh, max_risk, message), `test_trials` (id, session_id, trial, detector, expected, detected, cue_t, event_t, delay_s), `test_results` (id, session_id or condition, detector, tp, fp, fn, tn, accuracy, precision, recall, f1, mean_delay).
   - All ids are **text made by the app** (`createTripId()`), so a re-sent row is ignored, never duplicated. `end` is an SQL keyword → `start_s` / `end_s` / `duration_s`.
@@ -1638,3 +1638,42 @@ Phase 6 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 6".
 - **Small exports:** `tripEventRows(trip)` in `db.ts` (used by `saveTripToDb` and events.csv); `csvCell` in `tripStore.ts`.
 - **Not called yet** — Step 5 calls it at the end of a test session.
 - **Verified / not verified:** see progress.md → Final plan → Step 4.
+
+### Step 5 — Test mode ✅ (2026-11-19)
+- **`core/testMode.ts`:**
+  - `TEST_SCRIPT: ScriptTrial[]` (19 trials, FINAL_PLAN 7.3): `{ trial, detector, expected: 'yes' | 'no' | 'HIGH', cue, seconds, overspeed? }`. `'HIGH'` = level HIGH or CRITICAL expected.
+  - Fixed timeline: `REST_SECONDS` (5) before each trial; `SCRIPT_SECONDS` = 287.
+  - `createTestRunner()`: `update(nowMs, tripStartMs)` → `TestStatus { index (-1 = rest), nextIndex, trial, newCue, secondsLeft, done }`; records each trial's `cueT` / `endT` in **seconds since the trip start** (same time base as the events). `finish()` closes an open trial (stopped early).
+  - `testSpeedKmh(trial, limit)`: overspeed trials `limit + OVERSPEED_TOLERANCE_KMH + 15`; otherwise `max(STOPPED_SPEED_KMH + 10, limit − 20)`.
+  - `speakCue(text)`: `speechSynthesis.cancel()` then speak (the cue starts at once; the text is also on screen).
+  - `testTrialRows(sessionId, records)` → `test_trials` rows, id `<sessionId>-<index>`; `detected`, `event_t`, `delay_s` = null (Step 6).
+  - Prepared session (localStorage `drivesafe-test-session`): `{ enabled, participant, conditions: { device, lighting, lux, eyewear, passenger } }`; `createSessionRow()`.
+- **`components/TestSetup.tsx`** (Settings → Research): Test mode switch; participant drop-down (`loadParticipants()`) + add by code (`/^[A-Z0-9_-]{1,12}$/`, upper-cased, unique, because it becomes the log folder name) with glasses / beard / head covering / notes; session conditions. Saves at once.
+- **`pages/LiveMonitor.tsx`:**
+  - `testSetup` (read once) → `TestBar` replaces `TripBar`: before = participant + conditions + "Start test session"; during = "Calibrating" → "Trial n of 19" + cue (large) / "Rest — Next: …" + seconds left + Stop.
+  - `startTrip`: creates the sessions row and queues participant (again; duplicates ignored) + session.
+  - Loop: once calibration is `done` / `failed`, `runner.update()` each tick; `newCue` → `speakCue`; `done` → `finishTrip(true)`. Speed = `testSpeedKmh(testTrial, limit)` instead of the slider.
+  - `finishTrip`: `saveTripToDb(result, session.id)`, `saveTestTrials(rows)`, `saveSessionLog({ ..., results: [] })`.
+  - Performance: `current.frameMs` = time from the tick start to after the warnings; `current.yoloMs` = each YOLO run; `numFaces` / `faceX` from `detectDriverFace`.
+  - Warning delay: `announce(warning, voice, () => trip?.logger.noteSpeechStart(warning.time, performance.now()))`.
+- **Logger / trip:** samples + `fps, frameMs, yoloMs, numFaces, faceX` (optional in the type: old trips lack them); warning events + `speechDelay` (s); `totals.performance` = `{ avgFps, avgFrameMs, avgYoloMs, multiFacePercent }` (averages of the samples).
+- **Database:** `trip_events.speech_delay_s`, `test_trials.end_t` (in `schema.sql` as `alter table ... add column if not exists`). `syncQueue` sets a row aside only for PostgreSQL error classes 22 / 23.
+- **Verified / not verified:** see progress.md → Final plan → Step 5.
+
+### Step 6 — Metrics + Results page ✅ (2026-11-19)
+- **`core/testMetrics.ts`** (pure):
+  - `DETECTOR_EVENT`: drowsiness → eye_closure, yawning → yawn, attention → distraction, phone → phone_use, overspeed → overspeed. `DETECTORS` adds 'risk'.
+  - `scoreTrial(trial, trip)`: window `[cue_t, end_t + TEST_MATCH_TOLERANCE_SECONDS]`; first event of the type with `start` in the window → `detected 'yes'`, `event_t`, `delay_s = start − cue_t`, `warning_delay_s = warning.start + speechDelay − event.start` (first warning after the event in the window whose `warningType` is in `DETECTOR_WARNINGS[detector]` — the detector's own warning or critical; yawning → mild; events without a type = older trips accept any). Risk: `detected` = highest `riskLevel` in the window's samples, `event_t` = first HIGH+ sample.
+  - `isPositive` (expected ≠ 'no'), `wasDetected` (risk: ≥ HIGH). `metricsFor(trials)` → TP/FP/FN/TN, accuracy, precision, recall, F1 (= 2TP / (2TP + FP + FN)), FPR, FNR, delay + warningDelay (`MeanSd` of the TPs); `null` when a value can't be calculated.
+  - `sessionResultRows(sessionId, trials)` → `test_results` rows, id `<session>-<detector>`. `riskTable`, `meanSd` (sample SD), `percent`, `formatMeanSd`.
+- **`pages/LiveMonitor.tsx` finishTrip (test session):** `testTrialRows(...).map(scoreTrial)` → `saveTestTrials`, `sessionResultRows` → `saveTestResults`, both into `saveSessionLog`.
+- **Driver selection:** `SessionConditions.driverSide` (TestSetup, shown when a passenger is ticked) → `sessions.driver_side`. Each frame in such a session: `current.driverCorrect = isSeatSideFace(face, side)` when 2+ faces (right seat = smallest nose x, as `pickDriverIndex`). Logger: `performance.driverCorrectPercent`.
+- **`pages/TestResults.tsx`** (`/results`, lazy): loads participants, sessions, trials and trips (`db.ts` load helpers); `buildView(data, filters, dimension)` (exported for tests) returns the summary, tables (`{ name, title, note?, columns, rows }` — the same object is rendered and exported as CSV) and chart data. Save all → `saveResultFiles` → `POST /api/save-results` (vite.config.ts; names `/^[a-z0-9_-]{1,40}\.csv$/`) → `evaluation/results/summary/`, else download.
+- **DB:** `sessions.driver_side`, `test_trials.warning_delay_s`; `totals.performance.avgSpeechDelayS`.
+- **Verified / not verified:** see progress.md → Final plan → Step 6.
+
+### Step 8 — The 3 enhancements ✅ (2026-11-19)
+- **Camera alert:** `faceTracker.frameBrightness(video)` (32 × 24 canvas, luma `0.299R + 0.587G + 0.114B`). LiveMonitor: every `BRIGHTNESS_CHECK_MS` → `current.brightness`; `lastFaceSeenAt`; `current.cameraProblem` = 'dark' (< `DARK_BRIGHTNESS_LIMIT`) / 'no_face' (≥ `FACE_LOST_ALERT_SECONDS`) / null. `warnings.ts`: new `WarningType` 'camera' (PRIORITY after drowsy; in EPISODE_TYPES); active when `cameraProblem !== null`. "Camera" tile.
+- **Head tilt:** `headDown = pose.pitch < −EYE_CHECK_MAX_DOWN_PITCH_DEG` → `eyeMonitor.update(null, ...)` like `headTurned`.
+- **Blink rate:** `ear.ts` — on reopening, a closure ≤ `BLINK_MAX_SECONDS` → `blinkCount++` + time; `blinkRate` = blinks in the last `BLINK_RATE_WINDOW_SECONDS` × 60 / window. Signals `blinkCount`, `blinkRate`; "Blinks" tile; samples `blinkRate`, `brightness`.
+- **Verified / not verified:** see progress.md → Final plan → Step 8.

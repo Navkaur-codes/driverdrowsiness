@@ -19,6 +19,8 @@ import { playTestWarnings, speechAvailable } from '../core/warnings'
 import { wakeLockSupported } from '../core/wakeLock'
 import { loadTrips, deleteAllTrips, tripsStorageKb, allTripsToJson, allTripsFileName, downloadFile } from '../core/tripStore'
 import { CONFIG } from '../core/config'
+import { isDbConfigured } from '../core/db'
+import TestSetup from '../components/TestSetup'
 
 // Quick choices for the speed limit (easier than typing on a mounted phone)
 const SPEED_PRESETS = [40, 60, 80, 100]
@@ -175,7 +177,10 @@ function Settings() {
                 {tripCount} of {CONFIG.MAX_SAVED_TRIPS}
               </span>{' '}
               trips saved
-              {tripCount > 0 && ` · about ${Math.max(1, storageKb)} kB`} · stored only in this browser, nothing is uploaded.
+              {tripCount > 0 && ` · about ${Math.max(1, storageKb)} kB`} ·{' '}
+              {isDbConfigured()
+                ? 'kept in this browser; each finished trip (summary and events, no video or names) is also uploaded to the research database. Deleting here does not delete those copies.'
+                : 'stored only in this browser, nothing is uploaded.'}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <button
@@ -251,6 +256,12 @@ function Settings() {
           />
 
         </div>
+      </div>
+
+      {/* Final plan Step 5: test sessions for the evaluation */}
+      <div className="flex flex-col gap-3">
+        <SectionTitle title="Research" />
+        <TestSetup />
       </div>
     </section>
   )

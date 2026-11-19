@@ -42,9 +42,9 @@ export function buildSessionLogFiles(log: SessionLog): Record<string, string> {
   }
   return {
     'session.json': JSON.stringify(sessionInfo, null, 2),
-    'trials.csv': rowsToCsv(trials, ['id', 'session_id', 'trial', 'detector', 'expected', 'detected', 'cue_t', 'event_t', 'delay_s']),
+    'trials.csv': rowsToCsv(trials, ['id', 'session_id', 'trial', 'detector', 'expected', 'detected', 'cue_t', 'end_t', 'event_t', 'delay_s', 'warning_delay_s']),
     'events.csv': rowsToCsv(trip ? tripEventRows(trip) : [], [
-      'id', 'trip_id', 'type', 'start_s', 'end_s', 'duration_s', 'speed_kmh', 'max_risk', 'message',
+      'id', 'trip_id', 'type', 'start_s', 'end_s', 'duration_s', 'speed_kmh', 'max_risk', 'message', 'speech_delay_s',
     ]),
     'samples.csv': trip ? tripToCsv(trip) : '',
     'results.csv': rowsToCsv(results, [
@@ -81,5 +81,23 @@ export async function saveSessionLog(log: SessionLog): Promise<'project' | 'down
     const type = name.endsWith('.json') ? 'application/json' : 'text/csv'
     downloadFile(`drivesafe-${participant}-${sessionId}-${name}`, content, type)
   }
+  return 'download'
+}
+
+// Results page tables (Final plan Step 6) → evaluation/results/summary/<name>.csv on the dev server,
+// otherwise downloaded. files = { 'per-detector.csv': text, ... }
+export async function saveResultFiles(files: Record<string, string>): Promise<'project' | 'download'> {
+  try {
+    const response = await fetch('/api/save-results', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files }),
+    })
+    const answer = await response.json()
+    if (response.ok && answer.ok) return 'project'
+  } catch {
+    // no dev server (deployed app)
+  }
+  for (const [name, content] of Object.entries(files)) downloadFile(`drivesafe-results-${name}`, content, 'text/csv')
   return 'download'
 }

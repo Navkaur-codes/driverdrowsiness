@@ -29,6 +29,8 @@ export type EyeResult = {
   closedSeconds: number
   perclos: number // 0–100 %
   eyeClosureEvents: number
+  blinkCount: number // blinks so far (closures up to BLINK_MAX_SECONDS)
+  blinkRate: number // blinks per minute (last BLINK_RATE_WINDOW_SECONDS)
 }
 
 // Keeps track of eye closure over time.
@@ -40,6 +42,8 @@ export function createEyeMonitor() {
   let eventCounted = false // so one long closure counts as ONE event
   let eyeClosureEvents = 0
   let samples: { time: number; closed: boolean }[] = [] // history for PERCLOS
+  let blinkCount = 0
+  let blinkTimes: number[] = [] // times of recent blinks, for the blink rate
 
   // Call once per frame. ear = null when no face is visible. nowMs = current time in ms.
   // threshold = personal EAR limit from calibration (Phase 2); defaults to the fixed config value.
@@ -48,7 +52,7 @@ export function createEyeMonitor() {
     if (ear === null) {
       closedSince = null
       eventCounted = false
-      return { eyeState: 'open', closedSeconds: 0, perclos: perclosPercent(), eyeClosureEvents }
+      return { eyeState: 'open', closedSeconds: 0, perclos: perclosPercent(), eyeClosureEvents, blinkCount, blinkRate: blinkRate(nowMs) }
     }
 
     const closed = ear < threshold
@@ -57,6 +61,11 @@ export function createEyeMonitor() {
     if (closed) {
       if (closedSince === null) closedSince = nowMs
     } else {
+      // Eyes open again: a short closure was a blink (Final plan Step 8)
+      if (closedSince !== null && (nowMs - closedSince) / 1000 <= CONFIG.BLINK_MAX_SECONDS) {
+        blinkCount++
+        blinkTimes.push(nowMs)
+      }
       closedSince = null
       eventCounted = false
     }
@@ -81,7 +90,13 @@ export function createEyeMonitor() {
     const windowStart = nowMs - CONFIG.PERCLOS_WINDOW_SECONDS * 1000
     samples = samples.filter((s) => s.time >= windowStart)
 
-    return { eyeState, closedSeconds, perclos: perclosPercent(), eyeClosureEvents }
+    return { eyeState, closedSeconds, perclos: perclosPercent(), eyeClosureEvents, blinkCount, blinkRate: blinkRate(nowMs) }
+  }
+
+  // Blinks per minute in the last BLINK_RATE_WINDOW_SECONDS
+  function blinkRate(nowMs: number): number {
+    blinkTimes = blinkTimes.filter((t) => t >= nowMs - CONFIG.BLINK_RATE_WINDOW_SECONDS * 1000)
+    return (blinkTimes.length * 60) / CONFIG.BLINK_RATE_WINDOW_SECONDS
   }
 
   // PERCLOS = closed samples / all samples in the window x 100

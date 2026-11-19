@@ -21,7 +21,7 @@ export type PhoneBox = { x: number; y: number; width: number; height: number; co
 // Phase 4
 export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'
 export type RiskFactor = 'drowsy' | 'phone' | 'overspeed' | 'distraction' | 'yawn'
-export type WarningType = 'critical' | 'drowsy' | 'phone' | 'distraction' | 'overspeed' | 'mild'
+export type WarningType = 'critical' | 'drowsy' | 'camera' | 'phone' | 'distraction' | 'overspeed' | 'mild'
 export type Warning = { type: WarningType; message: string; escalated: boolean; time: number }
 
 export type DriverSignals = {
@@ -33,6 +33,17 @@ export type DriverSignals = {
   perclos: number // % of time eyes were closed in the last PERCLOS window (0–100)
   eyeClosureEvents: number // number of prolonged-closure (drowsy) events so far
   fps: number // detection frames per second
+  // Final plan Step 5 (logged for the evaluation): speed of the app and which face is followed
+  frameMs: number // time to process the last camera frame (face, detectors, risk, warnings)
+  yoloMs: number | null // time of the last YOLO phone run (null = not run yet)
+  numFaces: number // faces in the camera picture (2+ = a passenger is visible)
+  faceX: number | null // nose x (0–1, camera image, not mirrored) of the face followed as the driver
+  driverCorrect: boolean | null // test sessions with a passenger: the followed face is on the driver's side (null = not checked)
+  // Final plan Step 8
+  blinkCount: number
+  blinkRate: number // blinks per minute (last BLINK_RATE_WINDOW_SECONDS)
+  brightness: number | null // average frame brightness 0–255 (null = not measured yet)
+  cameraProblem: 'dark' | 'no_face' | null // monitoring cannot work (the 'camera' warning)
 
   // ---------- Phase 2 ----------
   // Calibration
@@ -102,6 +113,15 @@ export function createEmptySignals(): DriverSignals {
     perclos: 0,
     eyeClosureEvents: 0,
     fps: 0,
+    frameMs: 0,
+    yoloMs: null,
+    numFaces: 0,
+    faceX: null,
+    driverCorrect: null,
+    blinkCount: 0,
+    blinkRate: 0,
+    brightness: null,
+    cameraProblem: null,
 
     calibration: 'waiting',
     earThreshold: CONFIG.EAR_THRESHOLD,

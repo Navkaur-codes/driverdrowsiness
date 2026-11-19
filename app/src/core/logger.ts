@@ -6,7 +6,7 @@
 // It only READS DriverSignals, so it works with any detector or demo input.
 import { CONFIG } from './config'
 import type { DriverSignals, RiskFactor, RiskLevel } from './signals'
-import type { CountedEventType, TripEvent, TripSample, TripTotals } from './trip'
+import type { CountedEventType, TripEvent, TripPerformance, TripSample, TripTotals } from './trip'
 
 const FACTORS: RiskFactor[] = ['drowsy', 'phone', 'overspeed', 'distraction', 'yawn']
 const MAX_STEP_MS = 2000 // ignore longer gaps (e.g. tab in background) when adding up time
@@ -37,6 +37,7 @@ export function createTripLogger(first: DriverSignals, startMs: number) {
   const samples: TripSample[] = []
   const events: TripEvent[] = []
   const open: Partial<Record<CountedEventType, TripEvent>> = {} // events still happening
+  const warningEvents = new Map<number, TripEvent>() // warning time (ms) -> its event, for the speech delay
 
   // Values at trip start (so the logger works even if the counters were not reset)
   const lastCount: Record<string, number> = {}
@@ -122,7 +123,9 @@ export function createTripLogger(first: DriverSignals, startMs: number) {
     if (s.lastWarning && s.lastWarning.time !== lastWarningTime) {
       lastWarningTime = s.lastWarning.time
       const t = round(secondsSinceStart(nowMs), 2)
-      events.push({ type: 'warning', start: t, end: t, duration: 0, speedKmh: roundOrNull(s.speedKmh, 1), maxRisk: round(s.riskScore, 1), message: s.lastWarning.message })
+      const warningEvent: TripEvent = { type: 'warning', start: t, end: t, duration: 0, speedKmh: roundOrNull(s.speedKmh, 1), maxRisk: round(s.riskScore, 1), message: s.lastWarning.message, warningType: s.lastWarning.type }
+      events.push(warningEvent)
+      warningEvents.set(s.lastWarning.time, warningEvent)
     }
 
     // ---- 3) one sample per LOG_INTERVAL_MS ----
@@ -145,7 +148,38 @@ export function createTripLogger(first: DriverSignals, startMs: number) {
         riskScore: round(s.riskScore, 1),
         riskLevel: s.riskLevel,
         topFactor: s.topFactor,
+        fps: s.fps,
+        frameMs: round(s.frameMs, 1),
+        yoloMs: roundOrNull(s.yoloMs, 1),
+        numFaces: s.numFaces,
+        faceX: roundOrNull(s.faceX, 3),
+        driverCorrect: s.driverCorrect,
+        blinkRate: round(s.blinkRate, 1),
+        brightness: roundOrNull(s.brightness, 0),
       })
+    }
+  }
+
+  // The voice started saying a warning (utterance onstart): store how long after the decision that was.
+  function noteSpeechStart(warningTimeMs: number, nowMs: number) {
+    const event = warningEvents.get(warningTimeMs)
+    if (event && event.speechDelay === undefined) event.speechDelay = round((nowMs - warningTimeMs) / 1000, 3)
+  }
+
+  // Averages of the 1-per-second samples
+  function performanceSummary(): TripPerformance {
+    const average = (values: number[]) => (values.length > 0 ? round(values.reduce((a, b) => a + b, 0) / values.length, 1) : null)
+    const yoloTimes = samples.flatMap((s) => (s.yoloMs === null || s.yoloMs === undefined ? [] : [s.yoloMs]))
+    const multiFace = samples.filter((s) => (s.numFaces ?? 0) >= 2).length
+    const checked = samples.filter((s) => s.driverCorrect === true || s.driverCorrect === false)
+    const speechDelays = events.flatMap((e) => (e.type === 'warning' && e.speechDelay !== undefined ? [e.speechDelay] : []))
+    return {
+      avgFps: average(samples.map((s) => s.fps ?? 0)) ?? 0,
+      avgFrameMs: average(samples.map((s) => s.frameMs ?? 0)) ?? 0,
+      avgYoloMs: average(yoloTimes),
+      multiFacePercent: samples.length > 0 ? round((multiFace / samples.length) * 100, 1) : 0,
+      driverCorrectPercent: checked.length > 0 ? round((checked.filter((s) => s.driverCorrect).length / checked.length) * 100, 1) : null,
+      avgSpeechDelayS: speechDelays.length > 0 ? round(speechDelays.reduce((a, b) => a + b, 0) / speechDelays.length, 3) : null,
     }
   }
 
@@ -176,9 +210,10 @@ export function createTripLogger(first: DriverSignals, startMs: number) {
           CRITICAL: round(levelSeconds.CRITICAL, 1),
         },
         riskScoreSeconds: round(riskScoreSeconds, 1),
+        performance: performanceSummary(),
       },
     }
   }
 
-  return { update, finish }
+  return { update, finish, noteSpeechStart }
 }

@@ -30,6 +30,7 @@ export type SessionRow = {
   lux: number | null
   eyewear: string | null
   passenger: boolean
+  driver_side: 'left' | 'right' | null // passenger sessions: the driver's seat (truth for driver selection)
   created_at: string // ISO date-time
 }
 
@@ -52,6 +53,7 @@ export type TripEventRow = {
   speed_kmh: number | null
   max_risk: number
   message: string | null
+  speech_delay_s: number | null // warnings: decision -> voice start
 }
 
 export type TestTrialRow = {
@@ -62,8 +64,10 @@ export type TestTrialRow = {
   expected: string
   detected: string | null
   cue_t: number
+  end_t: number | null // end of the trial window
   event_t: number | null
   delay_s: number | null
+  warning_delay_s: number | null // voice start − event start (true positives)
 }
 
 export type TestResultRow = {
@@ -88,7 +92,7 @@ type QueueItem = { table: TableName; row: { id: string } }
 // ---------- Supabase client ----------
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
-const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
 
 // Only created when both keys are in app/.env; otherwise the app works offline-only.
 const supabase =
@@ -103,7 +107,7 @@ export function isDbConfigured(): boolean {
 // ---------- Local queue (localStorage) ----------
 
 const QUEUE_KEY = 'drivesafe-db-queue'
-// Rows Supabase refused because the row itself is wrong (e.g. its participant is missing).
+// Rows the database refused because the row itself is wrong (e.g. its participant is missing).
 // Kept here so the data is not lost, and so one bad row cannot block the whole queue forever.
 const REJECTED_KEY = 'drivesafe-db-rejected'
 
@@ -145,7 +149,7 @@ function addToQueue(items: QueueItem[]): boolean {
 let syncing = false
 
 // Uploads the queue in order. Stops at the first temporary failure (no internet,
-// wrong key, missing table, server error), so a child row (e.g. a trip event) is never
+// wrong key, missing table or column, server error), so a child row (e.g. a trip event) is never
 // sent before its parent row (the trip). Returns how many rows were uploaded.
 export async function syncQueue(): Promise<number> {
   if (!supabase || syncing || !navigator.onLine) return 0
@@ -164,9 +168,10 @@ export async function syncQueue(): Promise<number> {
         .upsert(item.row, { onConflict: 'id', ignoreDuplicates: true })
 
       if (error) {
-        if (status === 400 || status === 409) {
-          // Supabase says this row itself is wrong; it will never be accepted.
-          // Move it aside (not deleted) and carry on with the rest.
+        // PostgreSQL error classes: 22 = invalid data, 23 = a rule broken (e.g. missing participant).
+        // Then the row itself is wrong and will never be accepted: move it aside (not deleted)
+        // and carry on. (A missing table or column is a setup problem: the row waits instead.)
+        if (/^2[23]/.test(error.code ?? '')) {
           console.warn(`Database: ${item.table} row ${item.row.id} was refused and set aside:`, error.message)
           writeList(REJECTED_KEY, [...readList(REJECTED_KEY), item])
         } else {
@@ -224,6 +229,7 @@ export function tripEventRows(trip: Trip): TripEventRow[] {
     speed_kmh: event.speedKmh,
     max_risk: event.maxRisk,
     message: event.message ?? null,
+    speech_delay_s: event.speechDelay ?? null,
   }))
 }
 

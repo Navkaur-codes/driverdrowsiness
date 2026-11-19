@@ -776,3 +776,44 @@ The PDF button opens the browser's own print window ("Save as PDF") with a speci
 | Why a Vite plugin and not a backend server? | The dev server is already running during testing. A plugin with `configureServer` is about 50 lines, needs no new package and no extra program to start. |
 | Isn't it unsafe to let a web page write files? | Only folder names made of letters, digits, - and _ are accepted (so `../` can't escape the folder), only the five known file names are written, there is a size limit, and it only exists on the development server, not the published app. Tested: `../../hack` was refused. |
 | Why does it not work on the published (Vercel) app? | Vercel only serves the built files; the plugin is part of the development server. That's why the app falls back to downloading the files. |
+
+### Step 5 — Test mode (automatic ground truth)
+- **What:** a test session for the evaluation. In Settings the tester picks a participant (a code like P01) and the conditions (lighting, eyewear, passenger, device). On the Live page the app calibrates, then speaks 19 cues one after another, e.g. "Close your eyes for three seconds", with a 5-second rest before each. It records when every cue started and ended.
+- **Why it matters:** every cue is a **trial with a known correct answer** (eyes closed 3 s → a drowsiness event *should* be detected; eyes closed 1 s → it should *not*). So accuracy, precision, recall and F1 can be calculated automatically, without recording or labelling video.
+- **Speed:** the script sets the simulated speed itself: below the limit normally, above it only in the overspeed trials. So overspeed has ground truth too, and nobody has to move the slider.
+- **Also recorded:** frames per second, processing time per frame, YOLO time, the delay from a warning decision to the voice starting, the number of faces in the picture and which face was followed (for the passenger sessions).
+
+| Question | Answer |
+|---|---|
+| How do you know the "truth" without video labels? | The app itself tells the participant what to do and when. The cue time and the expected result are stored, so each detection can be checked against that window. |
+| Is acting drowsy the same as real drowsiness? | No — that is a threat to validity and is stated in the report. Acted behaviour tests whether the detectors react correctly to eye closure, yawns, head turns and phone use; real fatigue would need a long study or a simulator (future scope). |
+| Why negative trials (blinking, talking, a short glance, phone on the mount)? | To measure false alarms. A system that warns all the time would get perfect recall but be useless; negative trials give the false-positive rate. |
+| Why a fixed timeline? | Every participant gets exactly the same cues in the same order and timing, so the results can be compared fairly between people and conditions. |
+| How is the warning delay measured? | The browser's speech engine fires an `onstart` event when the voice really begins. The time from the warning decision to that moment is stored with the warning. |
+| Why are the cues allowed to interrupt a warning? | So the participant always hears the instruction straight away and the cue time is exact. The warning itself was already logged when it was decided. |
+
+### Step 6 — Metrics and the Results page
+- **Scoring a trial:** each cue has a window (from the cue to the end of the trial + 2 s). If the matching detector's event (e.g. an eye-closure event for "close your eyes") **starts** in that window, the app detected it. For the two combined trials the app checks whether the shown risk level reached HIGH or CRITICAL.
+- **Then:** positive trial + detected = **TP**; positive + missed = **FN**; negative + detected = **FP** (false alarm); negative + nothing = **TN**.
+- **Metrics:** Accuracy = (TP+TN)/all; Precision = TP/(TP+FP); Recall = TP/(TP+FN); F1 = 2·P·R/(P+R); FPR = FP/(FP+TN); FNR = FN/(FN+TP). Detection delay = event start − cue; warning delay = voice start − event start.
+- **Results page:** filters, summary cards, tables per detector / condition / participant / device, driver selection, risk levels, two charts and CSV export — all calculated inside the app from the saved trials.
+
+| Question | Answer |
+|---|---|
+| Which warning is used for the warning delay? | The first warning *of the matching type* after the event (e.g. the overspeed warning for an overspeed trial), or the critical warning, which replaces the others at CRITICAL. A warning about something else (e.g. the camera) is ignored. |
+| Why a 2-second tolerance? | Some detections need time: the eyes-closed timer needs 1.5 s and overspeed 3 s. Without a tolerance, an event confirmed just after the trial ends would wrongly count as a miss. The tolerance is one constant in `config.ts`. |
+| Why are trials scored when the session ends and not later? | The risk level per second is in the trip's samples, which stay on the device. Scoring at the end uses them directly, and the database only stores the result. |
+| Why F1 and not only accuracy? | With many negative trials, a detector that never fires still gets a high accuracy. F1 combines precision and recall, so it is low when the detector misses events or gives false alarms. |
+| How is driver selection measured? | In passenger sessions the tester enters the driver's seat. For every frame with two or more faces, the app checks that the followed face is the one on the driver's side. |
+| What is mean ± SD per participant for? | It shows how much the results vary between people (condition C3). A small SD means the system works similarly for different drivers. |
+
+### Step 8 — Three enhancements
+- **Camera alert:** the app measures the average brightness of the picture (0–255) twice a second. If it is too dark (below 40), or no face has been seen for 3 seconds, it shows and says "Face not visible or the camera is too dark". So monitoring never stops without the driver knowing.
+- **Head-tilt check:** when the head is tilted down more than 20°, the eyelids look lower and EAR drops although the eyes are open. The eyes are then not judged (no false "drowsy"); the attention check reports "looking down" instead. Same idea as the existing 25° left/right check.
+- **Blink rate:** a closure of 0.5 s or less is a blink. The app counts blinks in the last 60 s (= blinks per minute). It is shown and logged; a changing blink rate is a known sign of fatigue.
+
+| Question | Answer |
+|---|---|
+| Why measure brightness on a 32 × 24 picture? | An average does not need detail. 768 pixels are enough and take almost no time, so detection does not slow down. |
+| Why is the camera warning more important than "keep your eyes on the road"? | With no face, the app counts the driver as looking away, but the real problem is that it cannot see them. Telling them to check the camera is the useful message. |
+| Is blink rate used in the risk score? | No — it is shown and logged for analysis only. Using it in the risk engine would need data to set a reliable limit (future work). |

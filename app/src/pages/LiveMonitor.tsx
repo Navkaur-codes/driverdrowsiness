@@ -6,7 +6,7 @@ import MetricTile from '../components/MetricTile'
 import StatusChip from '../components/StatusChip'
 import RiskRing from '../components/RiskRing'
 import AlertBanner from '../components/AlertBanner'
-import { loadFaceTracker, detectDriverFace } from '../core/faceTracker'
+import { loadFaceTracker, detectDriverFace, frameBrightness, isSeatSideFace } from '../core/faceTracker'
 import { averageEAR, createEyeMonitor } from '../core/ear'
 import { mouthAspectRatio, createYawnMonitor } from '../core/mar'
 import { getHeadPose, relativePose } from '../core/headPose'
@@ -25,7 +25,21 @@ import { createTripLogger } from '../core/logger'
 import { keepScreenOn } from '../core/wakeLock'
 import { summarizeTrip } from '../core/tripStats'
 import { createTripId, saveTrip } from '../core/tripStore'
-import { saveTripToDb } from '../core/db'
+import { saveParticipant, saveSession, saveTestResults, saveTestTrials, saveTripToDb } from '../core/db'
+import { scoreTrial, sessionResultRows } from '../core/testMetrics'
+import { saveSessionLog } from '../core/sessionLog'
+import {
+  createSessionRow,
+  createTestRunner,
+  loadPreparedSession,
+  speakCue,
+  testSpeedKmh,
+  testTrialRows,
+  TEST_SCRIPT,
+  type PreparedSession,
+  type ScriptTrial,
+  type TestStatus,
+} from '../core/testMode'
 import type { Trip } from '../core/trip'
 import { CONFIG } from '../core/config'
 import { gsap, useGSAP, whenMotionAllowed } from '../animations/motion'
@@ -72,6 +86,12 @@ function LiveMonitor() {
   // Trip: the buttons set a command, the detection loop carries it out on its next tick
   const tripCommand = useRef<'start' | 'end' | null>(null)
   const [tripSeconds, setTripSeconds] = useState<number | null>(null) // null = no trip running
+  // Test mode (Settings → Test mode): the prepared participant + conditions, or null for normal trips
+  const [testSetup] = useState(() => {
+    const prepared = loadPreparedSession()
+    return prepared.enabled && prepared.participant ? prepared : null
+  })
+  const [testStatus, setTestStatus] = useState<TestStatus | null>(null) // null = script not started yet
   const navigate = useNavigate()
 
   // Keep the screen on while this page is open (Settings → Keep screen on), so detection never stops
@@ -120,7 +140,11 @@ function LiveMonitor() {
         const current = createEmptySignals() // updated every frame, copied to React a few times per second
 
         // The running trip (null = just monitoring, nothing recorded)
-        let trip: { logger: ReturnType<typeof createTripLogger>; startMs: number; startedAt: Date } | null = null
+        // In a test session it also holds the cue script runner and the sessions row.
+        type TestRun = { runner: ReturnType<typeof createTestRunner>; session: ReturnType<typeof createSessionRow> }
+        let trip: { logger: ReturnType<typeof createTripLogger>; startMs: number; startedAt: Date; test: TestRun | null } | null = null
+        let testTrial: ScriptTrial | null = null // trial running now (sets the simulated speed)
+        let lastTestUi = 0
 
         function startTrip(now: number) {
           eyeMonitor = createEyeMonitor()
@@ -133,7 +157,17 @@ function LiveMonitor() {
           const { phoneDetector, fps } = current
           Object.assign(current, createEmptySignals(), { phoneDetector, fps }) // counters back to 0
           calibrator.start(now) // fresh 3 s calibration at the start of every trip
-          trip = { logger: createTripLogger(current, now), startMs: now, startedAt: new Date() }
+          // Test session: the participant and the session are queued for the database first
+          // (the trip and trials refer to them). The participant is sent again; a duplicate is ignored.
+          let test: TestRun | null = null
+          if (testSetup?.participant) {
+            const session = createSessionRow(testSetup.participant, testSetup.conditions)
+            saveParticipant(testSetup.participant)
+            saveSession(session)
+            test = { runner: createTestRunner(), session }
+          }
+          testTrial = null
+          trip = { logger: createTripLogger(current, now), startMs: now, startedAt: new Date(), test }
           setTripSeconds(0)
         }
 
@@ -142,6 +176,7 @@ function LiveMonitor() {
           if (!trip) return
           const now = performance.now()
           const recording = trip.logger.finish(current, now)
+          const { test, startMs } = trip
           const result: Trip = {
             id: createTripId(),
             startedAt: trip.startedAt.toISOString(),
@@ -155,7 +190,17 @@ function LiveMonitor() {
           const saved = saveTrip(result)
           if (!saved) console.warn('Trip could not be saved to History (storage full or blocked)')
           // Also queue it for the Supabase database (uploads in the background; null = not a test session)
-          saveTripToDb(result, null)
+          saveTripToDb(result, test?.session.id ?? null)
+          // Test session: the trials (cue times) to the database, and all of it as files (Step 4)
+          if (test && testSetup?.participant) {
+            // Each trial is scored against this trip (Step 6), then the per-detector results are calculated
+            const trials = testTrialRows(test.session.id, test.runner.finish(now, startMs)).map((trial) => scoreTrial(trial, result))
+            const results = sessionResultRows(test.session.id, trials)
+            saveTestTrials(trials)
+            saveTestResults(results)
+            void saveSessionLog({ participant: testSetup.participant, session: test.session, trip: result, trials, results })
+            setTestStatus(null)
+          }
           if (openReport) {
             setTripSeconds(null)
             // The trip is passed along too, so the report works even if saving failed
@@ -170,6 +215,8 @@ function LiveMonitor() {
         let fpsTimer = performance.now()
         let lastUiUpdate = 0
         let lastVideoTime = -1
+        let lastBrightnessCheck = 0
+        let lastFaceSeenAt = performance.now() // for the "face not visible" alert
 
         const loop = () => {
           if (stopped) return
@@ -186,6 +233,21 @@ function LiveMonitor() {
             }
           }
           tripCommand.current = null
+
+          // Test session: the cue script starts once calibration is finished (3 s at the trip start)
+          if (trip?.test && (current.calibration === 'done' || current.calibration === 'failed')) {
+            const status = trip.test.runner.update(now, trip.startMs)
+            testTrial = status.trial
+            if (status.newCue) speakCue(status.newCue.cue)
+            if (status.done) {
+              finishTrip?.(true) // whole script done: save everything and open the report
+              return
+            }
+            if (status.newCue || now - lastTestUi > 250) {
+              lastTestUi = now
+              setTestStatus(status)
+            }
+          }
 
           // Only process when the camera has a NEW frame
           if (video && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
@@ -214,7 +276,10 @@ function LiveMonitor() {
             // Head turned far left/right: the far eye is hidden, so EAR is not reliable (false "closed").
             // The eyes are not judged then; the turn itself is caught by the attention check below.
             const headTurned = pose !== null && Math.abs(pose.yaw) > CONFIG.EYE_CHECK_MAX_YAW_DEG
-            const eyes = eyeMonitor.update(calibrating || headTurned ? null : ear, now, calibration.earThreshold)
+            // Head tilted down (Step 8): looking down lowers the eyelids, so EAR drops without the eyes being
+            // closed. The eyes are not judged then; it is reported as looking down by the attention check.
+            const headDown = pose !== null && pose.pitch < -CONFIG.EYE_CHECK_MAX_DOWN_PITCH_DEG
+            const eyes = eyeMonitor.update(calibrating || headTurned || headDown ? null : ear, now, calibration.earThreshold)
             const yawn = yawnMonitor.update(mar, now, calibration.marThreshold)
             // Same for head direction: the "road" position is not known yet while calibrating, so a face
             // counts as looking at the road (the driver is asked to). No face still counts as away.
@@ -226,8 +291,10 @@ function LiveMonitor() {
             if (phoneSession && !phoneBusy && now - lastPhoneRun >= CONFIG.PHONE_DETECT_INTERVAL_MS) {
               phoneBusy = true
               lastPhoneRun = now
+              const yoloStart = performance.now()
               detectObjects(phoneSession, video)
                 .then((boxes) => {
+                  current.yoloMs = performance.now() - yoloStart
                   phoneBoxes = boxes
                   if (boxes.length > 0) lastPhoneSeenAt = performance.now()
                 })
@@ -241,16 +308,34 @@ function LiveMonitor() {
             const phoneUse = phoneUseMonitor.update(phoneVisible, attention.attention, now)
 
             // 6) Speed from the speed slider -> overspeed / distance
-            const speedKmh = simSpeedRef.current
+            // (in a test session the script sets the speed: above the limit only in overspeed trials)
+            const speedKmh = trip?.test ? testSpeedKmh(testTrial, settings.speedLimitKmh) : simSpeedRef.current
             const speed = speedMonitor.update(speedKmh, now, settings.speedLimitKmh)
 
             // 7) Write everything into the shared DriverSignals object
             current.faceDetected = face !== null
+            current.numFaces = face?.numFaces ?? 0
+            current.faceX = face?.noseX ?? null
+            // Test sessions with a passenger: is the followed face the driver's? (driver-selection accuracy)
+            const driverSide = trip?.test?.session.driver_side ?? null
+            current.driverCorrect = driverSide && face && face.numFaces >= 2 ? isSeatSideFace(face, driverSide) : null
             current.ear = ear
             current.eyeState = eyes.eyeState
             current.closedSeconds = eyes.closedSeconds
             current.perclos = eyes.perclos
             current.eyeClosureEvents = eyes.eyeClosureEvents
+            current.blinkCount = eyes.blinkCount
+            current.blinkRate = eyes.blinkRate
+
+            // "Face not visible / camera too dark" (Step 8): monitoring must never stop silently
+            if (face) lastFaceSeenAt = now
+            if (now - lastBrightnessCheck >= CONFIG.BRIGHTNESS_CHECK_MS) {
+              lastBrightnessCheck = now
+              current.brightness = frameBrightness(video)
+            }
+            const tooDark = current.brightness !== null && current.brightness < CONFIG.DARK_BRIGHTNESS_LIMIT
+            const faceLost = (now - lastFaceSeenAt) / 1000 >= CONFIG.FACE_LOST_ALERT_SECONDS
+            current.cameraProblem = tooDark ? 'dark' : faceLost ? 'no_face' : null
 
             current.calibration = calibrator.getState()
             current.earThreshold = calibration.earThreshold
@@ -311,13 +396,16 @@ function LiveMonitor() {
             // 9) Adaptive warnings (replace the minor project's fixed beep)
             const warning = warningManager.update(current, risk.shownLevel, now)
             if (warning) {
-              announce(warning, settings.voiceEnabled)
+              // When the voice really starts, the logger stores the delay (for the evaluation)
+              announce(warning, settings.voiceEnabled, () => trip?.logger.noteSpeechStart(warning.time, performance.now()))
               current.lastWarning = warning
               current.warningsGiven++
               setBanner(warning)
               clearTimeout(bannerTimer)
               bannerTimer = window.setTimeout(() => setBanner(null), BANNER_SECONDS * 1000)
             }
+
+            current.frameMs = performance.now() - now // processing time of this frame
 
             // 10) Trip recording (only while a trip is running)
             trip?.logger.update(current, now)
@@ -356,7 +444,7 @@ function LiveMonitor() {
       phoneSession?.release() // free the YOLO model's memory when leaving the page
       if ('speechSynthesis' in window) window.speechSynthesis.cancel() // stop talking when leaving the page
     }
-  }, [settings, navigate])
+  }, [settings, navigate, testSetup])
 
   // Entrance animation (once, when the page opens): the camera, the driver panel and the tile groups
   // (everything marked data-enter) fade and slide up one after another. Skipped with "reduce motion".
@@ -398,12 +486,23 @@ function LiveMonitor() {
 
         {/* Driver panel. On a laptop it stays in view (sticky) while the tiles are scrolled. */}
         <div data-enter className="flex flex-col gap-3 md:sticky md:top-4 md:row-span-2">
-          <TripBar
-            seconds={tripSeconds}
-            ready={modelStatus === 'ready'}
-            onStart={() => (tripCommand.current = 'start')}
-            onEnd={() => (tripCommand.current = 'end')}
-          />
+          {testSetup ? (
+            <TestBar
+              setup={testSetup}
+              status={testStatus}
+              running={tripSeconds !== null}
+              ready={modelStatus === 'ready'}
+              onStart={() => (tripCommand.current = 'start')}
+              onEnd={() => (tripCommand.current = 'end')}
+            />
+          ) : (
+            <TripBar
+              seconds={tripSeconds}
+              ready={modelStatus === 'ready'}
+              onStart={() => (tripCommand.current = 'start')}
+              onEnd={() => (tripCommand.current = 'end')}
+            />
+          )}
           <CalibrationBanner signals={signals} onRecalibrate={() => (recalibrateRequested.current = true)} />
           {/* What the driver must see at a glance. On a phone this group moves up to just below the
               camera (order-first), so it is visible without scrolling. Laptop order is unchanged. */}
@@ -416,6 +515,7 @@ function LiveMonitor() {
           {/* Demo panel: speed slider (the only speed source for now) and "Simulate phone" (Demo mode) */}
           <div className="flex flex-col gap-3 rounded-lg border border-dashed border-faint bg-card p-3">
               <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted">Demo controls</p>
+              {testSetup && <p className="text-xs text-muted">In a test session the script sets the speed; the slider is not used.</p>}
               <label className="flex flex-col gap-1 text-sm text-ink-soft">
                 Simulated speed: <span className="font-mono font-semibold text-ink">{simSpeed} km/h</span>
                 <input
@@ -459,6 +559,12 @@ function LiveMonitor() {
             <MetricTile label="Eyes closed" value={`${signals.closedSeconds.toFixed(1)} s`} hint={`drowsy at ${CONFIG.CLOSURE_SECONDS} s`} />
             <MetricTile label="PERCLOS" value={`${signals.perclos.toFixed(0)} %`} hint={`last ${CONFIG.PERCLOS_WINDOW_SECONDS} s`} />
             <MetricTile label="Drowsy events" value={String(signals.eyeClosureEvents)} />
+            <MetricTile label="Blinks" value={`${signals.blinkRate.toFixed(0)} /min`} hint={`${signals.blinkCount} so far`} />
+            <MetricTile
+              label="Camera"
+              value={signals.cameraProblem === 'dark' ? 'too dark' : signals.cameraProblem === 'no_face' ? 'no face' : 'OK'}
+              hint={signals.brightness === null ? 'light --' : `light ${signals.brightness.toFixed(0)} / 255`}
+            />
             <MetricTile
               label="MAR"
               value={signals.mar === null ? '--' : signals.mar.toFixed(2)}
@@ -589,6 +695,64 @@ function TripBar({ seconds, ready, onStart, onEnd }: TripBarProps) {
       <button onClick={onEnd} className="flex items-center gap-2 rounded-md bg-crit px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">
         <Square size={14} /> End Trip
       </button>
+    </div>
+  )
+}
+
+// Test session panel (test mode): participant + conditions, then the current cue in large text.
+type TestBarProps = {
+  setup: PreparedSession
+  status: TestStatus | null
+  running: boolean
+  ready: boolean
+  onStart: () => void
+  onEnd: () => void
+}
+
+function TestBar({ setup, status, running, ready, onStart, onEnd }: TestBarProps) {
+  const { participant, conditions } = setup
+  const conditionText = [conditions.device, `${conditions.lighting} light`, conditions.eyewear === 'none' ? 'no eyewear' : conditions.eyewear, conditions.passenger ? 'passenger' : 'alone']
+    .join(' · ')
+
+  if (!running) {
+    return (
+      <div className="flex flex-col gap-2 rounded-lg border border-signal/40 bg-card p-3">
+        <p className="text-sm text-ink">
+          Test session · <span className="font-mono font-semibold">{participant?.code}</span>
+        </p>
+        <p className="text-xs text-muted">{conditionText} · change in Settings → Test mode</p>
+        <button
+          onClick={onStart}
+          disabled={!ready}
+          className="flex items-center justify-center gap-2 rounded-lg bg-ok px-4 py-3 font-semibold text-white hover:opacity-90 disabled:opacity-50"
+        >
+          <Play size={18} /> Start test session
+        </button>
+      </div>
+    )
+  }
+
+  // Calibrating (script not started) / a trial / the rest before the next trial
+  const next = status && status.nextIndex !== -1 ? TEST_SCRIPT[status.nextIndex] : null
+  const heading = !status
+    ? 'Calibrating — look at the road'
+    : status.trial
+      ? `Trial ${status.index + 1} of ${TEST_SCRIPT.length}`
+      : 'Rest — look at the road'
+  const text = !status ? 'The cues start after calibration.' : status.trial ? status.trial.cue : next ? `Next: ${next.cue}` : 'Finishing…'
+
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-signal/40 bg-card p-3">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
+          {heading} · <span className="font-mono">{participant?.code}</span>
+        </p>
+        <button onClick={onEnd} className="flex items-center gap-2 rounded-md bg-crit px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">
+          <Square size={14} /> Stop
+        </button>
+      </div>
+      <p className={`font-semibold text-ink ${status?.trial ? 'text-xl' : 'text-base'}`}>{text}</p>
+      {status && <p className="font-mono text-xs text-muted">{Math.ceil(status.secondsLeft)} s</p>}
     </div>
   )
 }

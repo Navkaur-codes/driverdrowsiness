@@ -73,7 +73,7 @@ Nothing else is added without asking the user.
 ### Step 3 — Supabase database
 - **User does:**
   - create a free Supabase project;
-  - paste `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` into `app/.env` (git-ignored).
+  - paste `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` into `app/.env` (git-ignored).
   - Claude never enters credentials.
 - **Claude does:**
   - `npm install @supabase/supabase-js`;
@@ -254,10 +254,10 @@ In passenger sessions a second person sits on the other side. `numFaces` and the
 - [x] Step 2 Fix B — risk ring matches the level (2026-11-19; user live check pending)
 - [x] Step 3 Supabase database
 - [x] Step 4 Session log files
-- [ ] Step 5 Test mode
-- [ ] Step 6 Metrics + Results page
+- [x] Step 5 Test mode
+- [x] Step 6 Metrics + Results page
 - [ ] Step 7 Pilot test
-- [ ] Step 8 Enhancements: dark/no-face alert · head-tilt check · blink rate
+- [x] Step 8 Enhancements: dark/no-face alert · head-tilt check · blink rate
 - [ ] Step 9 Full data collection (all participants × conditions)
 - [ ] Step 10 Results filled into the report + poster
 - [x] Poster content + flowcharts (A3 / A4) — `docs/poster/`

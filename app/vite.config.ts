@@ -81,6 +81,37 @@ function saveLogEndpoint(): Plugin {
           }
         })
       })
+
+      // Final plan Step 6: the Results page tables → evaluation/results/summary/<name>.csv
+      server.middlewares.use('/api/save-results', (req, res) => {
+        const reply = (status: number, body: object) => {
+          res.statusCode = status
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify(body))
+        }
+        if (req.method !== 'POST') return reply(405, { ok: false, error: 'Use POST' })
+        let body = ''
+        req.setEncoding('utf8')
+        req.on('data', (chunk: string) => (body += chunk))
+        req.on('end', () => {
+          try {
+            if (body.length > MAX_LOG_BYTES) return reply(413, { ok: false, error: 'Too big' })
+            const { files } = JSON.parse(body)
+            const folder = path.join(RESULTS_DIR, 'summary')
+            fs.mkdirSync(folder, { recursive: true })
+            const written: string[] = []
+            for (const [name, content] of Object.entries(files ?? {})) {
+              // only simple CSV names like "per-detector.csv" (no folders)
+              if (!/^[a-z0-9_-]{1,40}\.csv$/.test(name) || typeof content !== 'string') continue
+              fs.writeFileSync(path.join(folder, name), content)
+              written.push(name)
+            }
+            reply(200, { ok: true, folder: 'evaluation/results/summary', written })
+          } catch (error) {
+            reply(400, { ok: false, error: String(error) })
+          }
+        })
+      })
     },
   }
 }

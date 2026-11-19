@@ -71,6 +71,7 @@ export function tripsStorageKb(): number {
 const CSV_COLUMNS: (keyof TripSample)[] = [
   't', 'ear', 'mar', 'closedSeconds', 'perclos', 'yawning', 'yaw', 'pitch', 'attention',
   'phoneVisible', 'phoneUse', 'speedKmh', 'overspeed', 'riskScore', 'riskLevel', 'topFactor',
+  'fps', 'frameMs', 'yoloMs', 'numFaces', 'faceX', 'driverCorrect', 'blinkRate', 'brightness',
 ]
 
 // One CSV cell: empty for null, quoted if it contains a comma or quote

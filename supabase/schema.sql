@@ -33,6 +33,7 @@ create table if not exists sessions (
   lux            real,                    -- measured light, if known
   eyewear        text,                    -- "none" / "glasses" / "sunglasses"
   passenger      boolean not null default false,
+  driver_side    text,                    -- passenger sessions: 'left' / 'right' (driver's seat)
   created_at     timestamptz not null default now()
 );
 
@@ -58,7 +59,8 @@ create table if not exists trip_events (
   duration_s real not null,
   speed_kmh  real,
   max_risk   real not null,
-  message    text                         -- for 'warning' events: what was said
+  message    text,                        -- for 'warning' events: what was said
+  speech_delay_s real                     -- for 'warning' events: decision -> voice start (s)
 );
 
 -- One spoken cue in a test session and what the app detected
@@ -69,9 +71,11 @@ create table if not exists test_trials (
   detector   text not null,               -- drowsiness, yawning, attention, phone, overspeed, risk
   expected   text not null,               -- "yes" / "no" (or a risk level for combined trials)
   detected   text,                        -- what the app actually did
-  cue_t      real not null,               -- cue time, seconds since the session started
+  cue_t      real not null,               -- cue time, seconds since the trip started
+  end_t      real,                        -- end of the trial window
   event_t    real,                        -- event start time (null = no event)
   delay_s    real,                        -- event_t - cue_t
+  warning_delay_s real,                   -- voice start - event start
   created_at timestamptz not null default now()
 );
 
@@ -92,6 +96,14 @@ create table if not exists test_results (
   mean_delay real,
   created_at timestamptz not null default now()
 );
+
+-- ---------- Columns added later (Steps 5 and 6) ----------
+-- For databases created before these steps (does nothing if the column already exists)
+alter table trip_events add column if not exists speech_delay_s real;
+alter table test_trials add column if not exists end_t real;
+-- Step 6
+alter table sessions    add column if not exists driver_side text;
+alter table test_trials add column if not exists warning_delay_s real;
 
 -- ---------- Access rules (Row Level Security) ----------
 -- RLS is ON for every table. The app uses the public (anon / publishable) key, and the

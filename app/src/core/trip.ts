@@ -1,6 +1,6 @@
 // Data types for a recorded trip (Phase 5).
 // A trip = settings used + time series (samples) + events + totals collected while driving + summary.
-import type { AttentionState, CalibrationState, RiskFactor, RiskLevel } from './signals'
+import type { AttentionState, CalibrationState, RiskFactor, RiskLevel, WarningType } from './signals'
 
 // Events counted in the report (each has a safety penalty in config.ts)
 export type CountedEventType = 'eye_closure' | 'drowsiness' | 'yawn' | 'distraction' | 'phone_use' | 'overspeed'
@@ -17,6 +17,8 @@ export type TripEvent = {
   speedKmh: number | null // speed when it started
   maxRisk: number // highest risk score while it lasted
   message?: string // for 'warning' events: what was said
+  speechDelay?: number // for 'warning' events: seconds from the warning decision to the start of speech
+  warningType?: WarningType // for 'warning' events: which warning (older trips do not have it)
 }
 
 // One row of the time series (recorded once per LOG_INTERVAL_MS)
@@ -37,6 +39,16 @@ export type TripSample = {
   riskScore: number
   riskLevel: RiskLevel
   topFactor: RiskFactor | null
+  // Final plan Step 5 (optional: older saved trips do not have them)
+  fps?: number
+  frameMs?: number
+  yoloMs?: number | null
+  numFaces?: number
+  faceX?: number | null
+  driverCorrect?: boolean | null
+  // Final plan Step 8
+  blinkRate?: number
+  brightness?: number | null
 }
 
 // Totals collected continuously (every frame) by the logger — more exact than the 1/s samples
@@ -51,6 +63,17 @@ export type TripTotals = {
   riskPointSeconds: Record<RiskFactor, number> // sum of (points x seconds) per factor
   levelSeconds: Record<RiskLevel, number> // seconds spent at each risk level
   riskScoreSeconds: number // sum of (risk score x seconds), for the average
+  performance?: TripPerformance // Final plan Step 5 (older saved trips do not have it)
+}
+
+// How fast the app ran during the trip (averages of the 1-per-second samples)
+export type TripPerformance = {
+  avgFps: number
+  avgFrameMs: number
+  avgYoloMs: number | null // null = YOLO never ran
+  multiFacePercent: number // % of samples with 2 or more faces (passenger visible)
+  driverCorrectPercent?: number | null // of the samples with 2+ faces in a passenger session: % with the driver followed
+  avgSpeechDelayS?: number | null // warnings: average decision -> voice start
 }
 
 // Everything the Trip Report shows (computed by tripStats.ts)

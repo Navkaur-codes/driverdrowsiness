@@ -81,6 +81,7 @@ The menu is at the **bottom** on phones and at the **top** on laptops.
 | **Live** | The main screen: camera, risk level, warnings, **Start Trip / End Trip** |
 | **Report** | The report of a trip. Opens after End Trip; the menu button shows your **latest** trip |
 | **History** | Your saved trips (last 10, on this device): open a report or delete a trip |
+| **Results** | Evaluation results of all **test sessions** (see 14b): accuracy, precision, recall, F1, delays, per condition / participant / device, charts, CSV export |
 | **Settings** | Speed limit (+ quick buttons), driver's seat, voice warnings + test, keep screen on, demo mode, your data (export / delete all trips) |
 
 ---
@@ -166,9 +167,11 @@ The tiles are in four labelled groups: **Fatigue · eyes and mouth**, **Attentio
 |---|---|
 | EAR | How open your eyes are (lower = more closed). Hint = your personal "closed" limit. |
 | Eyes closed | Seconds your eyes have been closed right now (drowsy at 1.5 s). |
-| Eyes closed (note) | The eyes are only checked while your head faces roughly forward (within 25° left/right). When you turn your head far to the side, the app shows **Looking left/right** (and DISTRACTED! after 2 s) instead of "Eyes closed". |
+| Eyes closed (note) | The eyes are only checked while your head faces roughly forward (within 25° left/right) and is **not tilted down more than 20°** (looking down makes the eyes look closed). When you turn your head far to the side, the app shows **Looking left/right** (and DISTRACTED! after 2 s) instead of "Eyes closed". |
 | PERCLOS | % of the last 60 s your eyes were closed (tiredness measure). **Normal blinks (≤ 0.5 s) are not counted**, so an alert driver reads 0 %. Shows 0 % during the **first 30 s** (and the first 30 s of each trip), until there is enough data. |
 | Drowsy events | How many times your eyes stayed closed ≥ 1.5 s. |
+| Blinks | Blinks per minute (last 60 s) and the number so far. A blink = eyes closed 0.5 s or less. |
+| Camera | OK / **too dark** / **no face**, and the picture brightness (0–255). |
 | MAR | How wide your mouth is open (higher = more open). |
 | Yawns | Number of yawns, how many in the last 10 min, and the last yawn's length. |
 | Head yaw / pitch | Head angle in degrees: yaw + = turned **right**, pitch + = **up** (0 = your road position). |
@@ -191,6 +194,7 @@ The tiles are in four labelled groups: **Fatigue · eyes and mouth**, **Attentio
 |---|---|
 | Early tiredness (≥ 2 yawns in 10 min, or PERCLOS ≥ 15 %) | "Please stay alert." |
 | Eyes closed (drowsy) | "Warning. You appear drowsy." *(+ tone)* |
+| No face for 3 s, or the picture is too dark | "Face not visible or the camera is too dark. Please check the camera." |
 | Looking away ≥ 2 s | "Please keep your eyes on the road." |
 | Phone use | "Please avoid using your phone while driving." |
 | Overspeed | "You are exceeding the speed limit." |
@@ -328,12 +332,29 @@ Each problem adds **points** depending on how serious it is right now:
 
 ---
 
+## 14b. Test mode (for the evaluation)
+
+Test mode runs a scripted session for measuring how well the detectors work.
+
+1. **Settings → Research → Test mode:** switch it on. Choose a participant, or add one with a **code** only (e.g. `P01` — never a real name) and tick glasses / beard / head covering.
+2. Set the **session conditions**: device, lighting (and the light level in lux if you measured it), eyewear, and whether a passenger is visible.
+3. Open **Live**. Instead of "Start Trip" you see **Start test session** with the participant and conditions. Press it.
+4. Look at the road for the **3-second calibration**. Then the app speaks **19 cues** (also shown in large text), e.g. "Close your eyes for three seconds", with a 5-second rest before each one. Just do what it says. It takes about **5 minutes**.
+5. You need a second phone (or a phone-sized object) for the phone cues. The **speed is set by the app** (the slider is not used).
+6. At the end the Trip Report opens. The session is saved to History, the research database and (with `npm run dev`) the files in `evaluation/results/<code>/<session>/`. **Stop** ends the session early and saves what was done.
+
+If a **passenger** is visible, also choose the **driver's seat** (the side of the screen the driver is on) — it is used to check that the app followed the right face.
+
+**Results:** open **Results** in the menu. Use the filters (participant, lighting, eyewear, passenger, device) and the condition drop-down. Each table has a **CSV** button; **Save all tables** writes them to `evaluation/results/summary/` (with `npm run dev`) or downloads them.
+
+To go back to normal trips, switch Test mode off.
+
 ## 15. Privacy and safety
 
 - No video, images or personal data are uploaded. All processing happens **on your device**.
 - **Settings and trips** are stored in this browser (localStorage), and clearing the browser data deletes them there.
 - **Research database:** when the app has the project's Supabase keys, each finished trip (times, totals, summary and events, **not** the 1-per-second readings) is also saved to the project's online database, and so is test-mode data (participant code, session conditions, trials, results). No video, images or names are ever uploaded; a participant is only a code like "P01". Without internet, the data waits on the device and uploads automatically when you are back online.
-- **Test-session files:** when a test session ends (test mode, coming next), its readings are saved as files (`session.json` + 4 CSV files) in the project folder `evaluation/results/<participant code>/<session id>/` on the laptop running `npm run dev` / `npm run dev:phone`. On the published app the same files are downloaded instead (your browser may ask once to allow several downloads).
+- **Test-session files:** when a test session ends (see "Test mode" below), its readings are saved as files (`session.json` + 4 CSV files) in the project folder `evaluation/results/<participant code>/<session id>/` on the laptop running `npm run dev` / `npm run dev:phone`. On the published app the same files are downloaded instead (your browser may ask once to allow several downloads).
 - **Deleting:** Settings → "Delete all trips" deletes the copies on this device only. Copies already in the online database stay there (the app cannot change or delete database rows); ask the project team to remove them.
 - Saved PDF / CSV / JSON files contain your trip readings; share them only if you want to.
 - This is a **student research prototype**, not a certified safety device. Never rely on it instead of safe driving, and **don't operate the phone while driving**. Set it up before you start, and use Start / End Trip only when safely stopped.

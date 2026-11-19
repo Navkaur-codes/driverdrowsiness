@@ -59,6 +59,15 @@ export const CONFIG = {
   // Eyes are judged (EAR) only while the head is turned less than this. Further turned, the far eye
   // is hidden behind the nose, MediaPipe guesses its points and EAR drops as if the eyes were closed.
   EYE_CHECK_MAX_YAW_DEG: 25,
+  // Final plan Step 8: eyes are also not judged while the head is tilted down more than this.
+  // Looking down lowers the eyelids (EAR drops) without the eyes being closed; it counts as looking down instead.
+  EYE_CHECK_MAX_DOWN_PITCH_DEG: 20,
+  // Final plan Step 8: blink rate = blinks (closures up to BLINK_MAX_SECONDS) in this window, per minute
+  BLINK_RATE_WINDOW_SECONDS: 60,
+  // Final plan Step 8: "Face not visible / camera too dark" alert
+  DARK_BRIGHTNESS_LIMIT: 40, // average frame brightness (0 = black, 255 = white) below this = too dark
+  BRIGHTNESS_CHECK_MS: 500, // how often the brightness is measured
+  FACE_LOST_ALERT_SECONDS: 3, // no face for this long = alert
   // Head tilted down more than this = looking down (lap / phone).
   PITCH_DOWN_LIMIT_DEG: 20,
   // Head tilted up more than this = looking up.
@@ -179,4 +188,7 @@ export const CONFIG = {
   },
   // Keep only the most recent trips in History (browser storage is small)
   MAX_SAVED_TRIPS: 10,
+  // Final plan Step 6: a detection counts for a test trial if its event starts between the cue and
+  // the end of the trial + this tolerance (e.g. the eyes-closed timer needs a moment after the cue)
+  TEST_MATCH_TOLERANCE_SECONDS: 2,
 }

@@ -15,6 +15,9 @@ const CDN_MODEL =
 export type DriverFace = {
   landmarks: NormalizedLandmark[] // 478 points, x/y between 0 and 1
   matrix: number[] | null // 4x4 head transformation matrix (used for head pose in Phase 2)
+  numFaces: number // how many faces were found (logged for driver-selection accuracy)
+  noseX: number // x of the chosen face's nose point (0–1, not mirrored)
+  allNoseX: number[] // nose x of every face found
 }
 
 async function createLandmarker(wasmPath: string, modelPath: string, delegate: 'GPU' | 'CPU') {
@@ -91,5 +94,31 @@ export function detectDriverFace(
   return {
     landmarks: faces[driverIndex],
     matrix: result.facialTransformationMatrixes?.[driverIndex]?.data ?? null,
+    numFaces: faces.length,
+    noseX: faces[driverIndex][1].x, // point 1 = nose (same point as pickDriverIndex)
+    allNoseX: faces.map((f) => f[1].x),
   }
+}
+
+// Test sessions with a passenger (Final plan Step 6): is the followed face the one on the driver's side?
+// Same rule as pickDriverIndex: the right seat = the smallest nose x, the left seat = the largest.
+export function isSeatSideFace(face: DriverFace, seat: 'left' | 'right'): boolean {
+  const target = seat === 'right' ? Math.min(...face.allNoseX) : Math.max(...face.allNoseX)
+  return face.noseX === target
+}
+
+// Average brightness of the camera picture, 0 (black) to 255 (white) (Final plan Step 8).
+// The frame is drawn very small (32 x 24 pixels), which is enough for an average and very fast.
+let brightnessCanvas: HTMLCanvasElement | null = null
+export function frameBrightness(video: HTMLVideoElement): number | null {
+  brightnessCanvas ??= document.createElement('canvas')
+  brightnessCanvas.width = 32
+  brightnessCanvas.height = 24
+  const context = brightnessCanvas.getContext('2d', { willReadFrequently: true })
+  if (!context) return null
+  context.drawImage(video, 0, 0, 32, 24)
+  const pixels = context.getImageData(0, 0, 32, 24).data // r, g, b, a, r, g, b, a, ...
+  let sum = 0
+  for (let i = 0; i < pixels.length; i += 4) sum += 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2]
+  return sum / (pixels.length / 4)
 }
