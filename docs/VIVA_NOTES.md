@@ -322,7 +322,7 @@ The **same phone use** at 50 km/h → **50 HIGH**; while stopped → 15 **LOW**.
 | Looking away ≥ 2 s | "Please keep your eyes on the road." |
 | Phone use | "Please avoid using your phone while driving." |
 | Overspeed | "You are exceeding the speed limit." |
-| Risk CRITICAL | "High risk detected. Please slow down and stay alert." (+ two beeps) |
+| Risk CRITICAL | "High risk detected. Please slow down and stay alert." (+ continuous loud alarm while CRITICAL — Final Fix A) |
 
 They adapt to:
 1. the **type** of problem (different sentence);
@@ -717,3 +717,62 @@ The PDF button opens the browser's own print window ("Save as PDF") with a speci
 | What happens if the phone screen turns off while monitoring? | The browser pauses the page and the camera, so detection stops. That is why "Keep screen on" (Wake Lock API) is on by default. |
 | Why can users delete all their data? | The trips are personal driving data. Users should be able to remove them, and they are stored only on the device anyway. |
 
+
+---
+
+## Final plan — fixes, database, evaluation (from 2026-11-19)
+
+### Fix A — continuous loud alarm at CRITICAL
+- **Before:** at CRITICAL the app played two short, quiet beeps plus a voice message every 8 s. That is easy to miss at the most dangerous level.
+- **Now:** while the risk level shown on screen is **CRITICAL**, a loud siren-like alarm plays without stopping: square-wave beeps alternating 1400 / 1000 Hz, 250 ms on and 150 ms off, at volume 0.6 (normal beeps use 0.3). The voice message and red banner still appear.
+- **How it works:** `startAlarm()` starts a `setInterval` timer that plays a beep every 400 ms using the Web Audio API; `stopAlarm()` clears the timer. The Live page calls one of them on every frame, depending on the shown level. `startAlarm()` ignores the call if the alarm is already running, so calling it every frame is safe.
+- **No stutter:** the alarm follows the *shown* level, which has hysteresis (a new level must hold 1 s to rise and 3 s to fall).
+
+| Question | Answer |
+|---|---|
+| Why a continuous alarm instead of voice only? | CRITICAL means several dangers at once. A driver who is falling asleep may not respond to a calm voice; a loud, continuous, changing tone is much harder to ignore. Less serious levels still use voice only, so the driver is not annoyed all the time. |
+| Why does the alarm play even with voice off? | Voice off is a comfort setting. The CRITICAL alarm is a safety feature, so it cannot be turned off. |
+| Why square wave and two frequencies? | A square wave has many harmonics, so it sounds louder and harsher than a pure sine tone at the same volume. Switching between two pitches (like a siren) catches attention better than one steady tone, which people get used to. |
+| Why can't the alarm stutter on and off? | It uses the shown level, which only rises after 1 s and only falls after 3 s. |
+| How is it stopped when you leave the page? | The Live page's cleanup function calls `stopAlarm()`. |
+
+### Fix B — the risk ring always matches the risk level
+- **Problem:** the level word (LOW / MEDIUM / HIGH / CRITICAL) uses **hysteresis**: a new level must hold 1 s to go up and 3 s to come down, so it does not flicker. The score number and ring changed every frame. So for up to 3 s the screen could say "HIGH" with a score of 12 and an almost empty ring, which looks like a bug.
+- **Fix (display only):** the ring shows the score **clamped into the shown level's range**: LOW 0–24, MEDIUM 25–49, HIGH 50–74, CRITICAL 75–100. Example: level HIGH, real score 12 → the ring shows 50 (half full). When the level changes, the number moves into the new range.
+- **The real score is not changed:** the trip log, the Trip Report charts and the safety score use the exact score. Only what is drawn on the Live ring is clamped.
+
+| Question | Answer |
+|---|---|
+| Isn't clamping the score hiding the truth? | The level is the decision the system has made (with hysteresis to avoid flicker). The ring is just a picture of that decision, so it must agree with it. The exact score is still recorded and shown in the Trip Report. |
+| Why not remove the hysteresis instead? | Without it the level and voice warnings would flicker between levels many times a second near a boundary, which is confusing and annoying for the driver. |
+| Where do the range limits come from? | The same config constants the risk engine uses (`RISK_MEDIUM_FROM` 25, `RISK_HIGH_FROM` 50, `RISK_CRITICAL_FROM` 75), so changing one value changes both. |
+
+### Step 3 — Supabase database (shared research data, works offline)
+- **What:** participants, test sessions, trips (with their events), test trials and test results are saved in a Supabase (PostgreSQL) database, so data from the phone and the laptop ends up in one place for the results analysis.
+- **Offline first:** every row is first put in a queue in the browser (localStorage). The queue is uploaded in order; a row leaves the queue only after the database accepts it. With no internet the rows wait and are sent when the browser says it is back online.
+- **No duplicates:** each row's id is made by the app (not by the database). If a row is sent twice, the database already has that id and ignores the second copy.
+- **Security:** Row Level Security is on. The app's public key may only read and add rows, not change or delete them. Tested: an update or delete with the app's key is refused.
+- **Privacy:** no video, images or names. A participant is only a code like "P01".
+
+| Question | Answer |
+|---|---|
+| Why Supabase? | It is hosted PostgreSQL with a ready JavaScript library and row-level security, free for a student project, and needs no server code of our own. |
+| Why not upload directly instead of using a queue? | Phones lose signal. With the queue, saving is instant and never fails because of the network; uploading happens whenever the connection allows. |
+| Why upload in order and stop at the first failure? | A trip event refers to its trip, and a session to its participant. Uploading in order guarantees the parent exists before the child. |
+| What if one row is wrong and is refused? | It is moved to a separate "rejected" list (kept, not deleted), so one bad row cannot block all later uploads. |
+| Isn't the key in the app a security risk? | It is the public (publishable) key, made to be in apps. What it can do is limited by the RLS rules: read and add only. Anyone with the key could read or add rows, which is acceptable because the data has no names, images or video. |
+| Why are the 1-per-second samples not uploaded? | They are large; the summary, totals and events are enough for the results. The samples stay in History and the CSV / JSON export. |
+| Why text ids instead of auto-numbers? | The phone may create a row offline, before the database could give it a number. An id made by the app is known at once and is the same however many times it is sent. |
+
+### Step 4 — Session logs saved as project files
+- **What:** at the end of a test session the app saves five files to `evaluation/results/<participant>/<session-id>/` on the laptop: `session.json` (participant code + conditions + trip summary), `trials.csv` (each spoken cue and what was detected), `events.csv`, `samples.csv` (the 1-per-second readings) and `results.csv` (TP / FP / FN / TN, accuracy, precision, recall, F1, delay).
+- **How:** a browser is not allowed to write files into a folder. The Vite development server runs in Node on the laptop, so a small plugin in `vite.config.ts` adds an address `/api/save-log`; the app sends the files there and the plugin writes them.
+- **Phone sessions:** the phone opens the laptop's dev server (`npm run dev:phone`), so its files are written on the laptop too.
+- **Fallback:** the deployed app has no such address, so the same files are downloaded instead.
+
+| Question | Answer |
+|---|---|
+| Why files as well as the database? | Files can be opened directly in Excel / Python for the analysis, attached to the report, and kept even without internet. The database is for sharing between devices; the files are the permanent record. |
+| Why a Vite plugin and not a backend server? | The dev server is already running during testing. A plugin with `configureServer` is about 50 lines, needs no new package and no extra program to start. |
+| Isn't it unsafe to let a web page write files? | Only folder names made of letters, digits, - and _ are accepted (so `../` can't escape the folder), only the five known file names are written, there is a size limit, and it only exists on the development server, not the published app. Tested: `../../hack` was refused. |
+| Why does it not work on the published (Vercel) app? | Vercel only serves the built files; the plugin is part of the development server. That's why the app falls back to downloading the files. |

@@ -23,10 +23,27 @@ const FACTORS: RiskFactor[] = ['drowsy', 'phone', 'overspeed', 'distraction', 'y
 // Order of the levels, to know if the risk went up or down
 const LEVEL_RANK: Record<RiskLevel, number> = { LOW: 0, MEDIUM: 1, HIGH: 2, CRITICAL: 3 }
 
+// Score range of each level: LOW 0–24, MEDIUM 25–49, HIGH 50–74, CRITICAL 75–100
+const LEVEL_BANDS: Record<RiskLevel, [number, number]> = {
+  LOW: [0, CONFIG.RISK_MEDIUM_FROM - 1],
+  MEDIUM: [CONFIG.RISK_MEDIUM_FROM, CONFIG.RISK_HIGH_FROM - 1],
+  HIGH: [CONFIG.RISK_HIGH_FROM, CONFIG.RISK_CRITICAL_FROM - 1],
+  CRITICAL: [CONFIG.RISK_CRITICAL_FROM, 100],
+}
+
+// The shown level has hysteresis (1 s to rise, 3 s to fall), but the score changes every frame.
+// So the ring could say "HIGH" with a nearly empty arc. For DISPLAY only, keep the score inside the
+// shown level's range. Logs and trip data still use the real score.
+function scoreInLevelBand(score: number, level: RiskLevel): number {
+  const [min, max] = LEVEL_BANDS[level]
+  return Math.min(max, Math.max(min, Math.round(score)))
+}
+
 // Circular risk gauge: score 0–100, level colour, main reason, and points from each factor.
 function RiskRing({ signals }: { signals: DriverSignals }) {
   const { riskScore, riskLevel, topFactor, riskPoints } = signals
   const color = LEVEL_COLORS[riskLevel]
+  const shownScore = scoreInLevelBand(riskScore, riskLevel)
 
   // Animation when the level changes (not on every frame): the ring pulses when the risk goes UP,
   // and the level word eases in. The arc length and colour already change smoothly with CSS.
@@ -54,12 +71,12 @@ function RiskRing({ signals }: { signals: DriverSignals }) {
   // SVG circle progress: the coloured arc length is proportional to the score
   const radius = 42
   const circumference = 2 * Math.PI * radius
-  const filled = (Math.min(100, riskScore) / 100) * circumference
+  const filled = (shownScore / 100) * circumference
 
   return (
     <div className="flex items-center gap-4 rounded-lg border border-line bg-card p-3">
       <div ref={ringRef} className="shrink-0">
-        <svg viewBox="0 0 100 100" className="h-28 w-28 shrink-0 -rotate-90" role="img" aria-label={`Risk ${riskLevel}, score ${Math.round(riskScore)}`}>
+        <svg viewBox="0 0 100 100" className="h-28 w-28 shrink-0 -rotate-90" role="img" aria-label={`Risk ${riskLevel}, score ${shownScore}`}>
           <circle cx="50" cy="50" r={radius} fill="none" stroke="#ebe8e1" strokeWidth="10" />
           <circle
             cx="50"
@@ -73,7 +90,7 @@ function RiskRing({ signals }: { signals: DriverSignals }) {
             style={{ transition: 'stroke-dasharray 0.3s, stroke 0.3s' }}
           />
           <text x="50" y="50" transform="rotate(90 50 50)" textAnchor="middle" dominantBaseline="central" fill="#17181b" fontSize="24" fontWeight="700" fontFamily="ui-monospace, Consolas, monospace">
-            {Math.round(riskScore)}
+            {shownScore}
           </text>
         </svg>
       </div>

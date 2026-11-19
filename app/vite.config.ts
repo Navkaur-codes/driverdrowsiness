@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import basicSsl from '@vitejs/plugin-basic-ssl'
@@ -19,6 +22,69 @@ function dropUnusedOrtWasm(): Plugin {
   }
 }
 
+// ---------- Final plan Step 4: save test-session logs as project files ----------
+// A browser cannot write into the project folder, but the dev server (Node) can.
+// The app POSTs { participant, sessionId, files: { 'trials.csv': '...', ... } } to /api/save-log
+// and this writes them to evaluation/results/<participant>/<sessionId>/.
+// Only in `npm run dev` / `dev:phone` (apply: 'serve'); the built app downloads the files instead.
+const PROJECT_ROOT = fileURLToPath(new URL('..', import.meta.url))
+const RESULTS_DIR = path.join(PROJECT_ROOT, 'evaluation', 'results')
+const LOG_FILES = ['session.json', 'trials.csv', 'events.csv', 'samples.csv', 'results.csv']
+const MAX_LOG_BYTES = 20 * 1024 * 1024 // 20 MB, far more than one session needs
+
+// Folder names: letters, digits, - and _ only, so a request can't write outside evaluation/results
+function isSafeName(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value)
+}
+
+function saveLogEndpoint(): Plugin {
+  return {
+    name: 'save-log-endpoint',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/api/save-log', (req, res) => {
+        const reply = (status: number, body: object) => {
+          res.statusCode = status
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify(body))
+        }
+        if (req.method !== 'POST') return reply(405, { ok: false, error: 'Use POST' })
+
+        let body = ''
+        let tooBig = false
+        req.setEncoding('utf8')
+        req.on('data', (chunk: string) => {
+          body += chunk
+          if (body.length > MAX_LOG_BYTES && !tooBig) {
+            tooBig = true
+            reply(413, { ok: false, error: 'Log too big' })
+          }
+        })
+        req.on('end', () => {
+          if (tooBig) return
+          try {
+            const { participant, sessionId, files } = JSON.parse(body)
+            if (!isSafeName(participant) || !isSafeName(sessionId)) {
+              return reply(400, { ok: false, error: 'Bad participant or session id' })
+            }
+            const folder = path.join(RESULTS_DIR, participant, sessionId)
+            fs.mkdirSync(folder, { recursive: true })
+            const written: string[] = []
+            for (const name of LOG_FILES) {
+              if (typeof files?.[name] !== 'string') continue // only the 5 known file names are written
+              fs.writeFileSync(path.join(folder, name), files[name])
+              written.push(name)
+            }
+            reply(200, { ok: true, folder: path.relative(PROJECT_ROOT, folder).replace(/\\/g, '/'), written })
+          } catch (error) {
+            reply(400, { ok: false, error: String(error) })
+          }
+        })
+      })
+    },
+  }
+}
+
 // Two ways to run the dev server:
 //   npm run dev        -> http://localhost:5173 (laptop). Browsers allow the camera on localhost, no certificate warning.
 //   npm run dev:phone  -> https://<laptop-ip>:5173 (phone). Phones only allow the camera on HTTPS pages,
@@ -28,7 +94,7 @@ export default defineConfig(({ mode }) => {
   const forPhone = mode === 'phone'
 
   return {
-    plugins: [react(), tailwindcss(), dropUnusedOrtWasm(), ...(forPhone ? [basicSsl()] : [])],
+    plugins: [react(), tailwindcss(), dropUnusedOrtWasm(), saveLogEndpoint(), ...(forPhone ? [basicSsl()] : [])],
     server: {
       host: forPhone, // only expose the server on Wi-Fi when testing on the phone
     },

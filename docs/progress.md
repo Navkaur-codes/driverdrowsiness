@@ -39,6 +39,7 @@ Status key: ⬜ Not started · 🟡 In progress · ✅ Done · ⚠️ Done using
 | 4 | Risk engine + voice warnings | Join everything into one risk level and speak the right warning | 04 Oct, ~2 h | ✅ |
 | 5 | Trip log + report + history | Record the trip, show the safety report, save past trips, export data | 06 Oct | ✅ |
 | 6 | Animations + final testing + docs | Make the UI smooth with GSAP, test everything, prepare the viva material | 06–07 Oct | ✅ (user's real-camera run pending) |
+| F | Final plan ([FINAL_PLAN.md](FINAL_PLAN.md)) Steps 1–10 | Two fixes, database, test mode, results page, enhancements, evaluation | from 19 Nov | 🟡 Steps 1–4 ✅ (user checks pending) |
 
 ---
 
@@ -409,6 +410,44 @@ The full 10-step demo works from start to finish on both the laptop and the phon
 
 ---
 
+### Final plan — Steps 1–10 🟡 (started 2026-11-19, see [FINAL_PLAN.md](FINAL_PLAN.md))
+
+- [x] **Step 1 — Fix A: continuous loud alarm at CRITICAL** (2026-11-19)
+  - **Why:** at CRITICAL the app only played two short, quiet 1200 Hz beeps (gain 0.3) plus speech, repeated every 8 s — not noticeable enough for the most dangerous level.
+  - **Files:** `core/beep.ts` (`playBeep` gets `volume = 0.3`, `type = 'sine'`; new `startAlarm()` / `stopAlarm()`), `core/config.ts` (`CRITICAL_ALARM_HIGH_HZ` 1400, `CRITICAL_ALARM_LOW_HZ` 1000, `CRITICAL_ALARM_ON_MS` 250, `CRITICAL_ALARM_OFF_MS` 150, `CRITICAL_ALARM_VOLUME` 0.6), `pages/LiveMonitor.tsx` (start/stop after the risk engine, `stopAlarm()` in the effect cleanup), `core/warnings.ts` (the two critical beeps removed; critical voice + banner stay).
+  - **Behaviour:** follows the **shown** level (hysteresis: starts after CRITICAL holds 1 s, stops 3 s after it drops). Plays even with voice off. Stops when leaving the Live page or ending the trip (page change).
+  - **Verified:** `npm run build` + `npm run lint` clean (the >500 kB chunk warning is old). In the browser (dev server) with the real `beep.ts` module: `startAlarm()` called twice → only one alarm (4 beeps in 1.3 s, not 8); tones alternate 1400 / 1000 Hz; square wave; volume 0.6; a beep every ~400 ms (250 on + 150 off); after `stopAlarm()` no more beeps. The Live page loads with no console errors.
+  - **Not verified (user must test):** hearing it live — reach CRITICAL (slider 80 + simulate phone + look away) → alarm starts; risk drops → stops ~3 s later; leave the page → stops; Voice warnings off → alarm still plays. Also check the loudness on the phone.
+- [x] **Step 2 — Fix B: the risk ring matches the shown level** (2026-11-19)
+  - **Cause:** the ring and the number used the instant `riskScore` (changes every frame), while the level word uses the shown level (hysteresis: 1 s up / 3 s down). So "HIGH" could show with a score of 12 and an almost empty ring.
+  - **File:** `components/RiskRing.tsx` only. New `LEVEL_BANDS` (from `CONFIG.RISK_*_FROM`: LOW 0–24, MEDIUM 25–49, HIGH 50–74, CRITICAL 75–100) and `scoreInLevelBand(score, level)` = the rounded score clamped into the band. `shownScore` is used for the arc, the centre number and the aria-label.
+  - **Display only:** `signals.riskScore` (logger, trip samples, Trip Report charts, safety score) still holds the real score.
+  - **Verified:** build + lint clean. In the browser, the real `RiskRing` rendered with test signals: HIGH + 12 → 50 (arc 50 %); HIGH + 90 → 74; HIGH + 60 → 60; LOW + 3 → 3; LOW + 40 → 24; MEDIUM + 49.6 → 49; CRITICAL + 10 → 75; CRITICAL + 100 → 100; LOW + 24.4 → 24. Number, arc and aria-label always agree.
+  - **Not verified (user):** live with the camera. When the risk rises or falls, the number should stop at the level's edge (e.g. 50 at HIGH) until the level changes, then move on.
+- [x] **Step 3 — Supabase database** (2026-11-19)
+  - **Why:** Objective 3 needs one shared place for participants, sessions, trials and results from the phone and the laptop. localStorage stays as the offline fallback.
+  - **User did:** created the Supabase project, put `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY` (publishable key) in `app/.env` (git-ignored), approved `@supabase/supabase-js`, ran `supabase/schema.sql` in the SQL Editor.
+  - **Files:** new `supabase/schema.sql` (6 tables: participants, sessions, trips, trip_events, test_trials, test_results; text ids made by the app; RLS on; anon may only SELECT + INSERT), new `app/src/core/db.ts` (client, localStorage queue `drivesafe-db-queue`, `syncQueue()`, `startDbSync()`, save + load helpers per table), `main.tsx` (calls `startDbSync()`), `pages/LiveMonitor.tsx` (after `saveTrip(result)` also `saveTripToDb(result, null)`).
+  - **Behaviour:** every save goes to the queue first, then uploads in order with `upsert(..., { ignoreDuplicates: true })`. A temporary failure (offline, missing table, server error) stops the upload and the rows wait; it retries on app start, on the next save and on the browser's `online` event. A row Supabase refuses as wrong (status 400/409, e.g. missing participant) is moved to `drivesafe-db-rejected` so it can't block the queue. Load helpers return cloud rows + rows still queued; offline → queued rows only. Trip samples are not uploaded (too big). History (`tripStore.ts`) is unchanged.
+  - **Verified** (real `db.ts` loaded through Vite in Node, against the real project): build + lint clean. Before the tables existed: a test participant stayed queued (404, "upload paused") and loading fell back to the queue. After running the schema: the queued row uploaded; a session, a trip with 2 events, 2 trials and 1 result uploaded and loaded back; the same participant saved again with a different code was ignored (still TEST01); a session with an unknown participant was refused (foreign key) and set aside, and the next row still uploaded; queue empty at the end. With the app's key, UPDATE and DELETE on `participants` → 401 permission denied, row unchanged.
+  - **Not verified (user must test):** in the real browser / phone — end a trip → the trip appears in the Supabase Table Editor (`trips`, `trip_events`); a phone trip shows up when read from the laptop; airplane mode → end a trip → reconnect → it uploads. Not measured: how much supabase-js adds to the main bundle.
+  - **Test rows to delete** (Table Editor, ids starting with `TEST-`, children first): `trip_events` TEST-t1-0, TEST-t1-1 → `test_trials` TEST-tr1, TEST-tr2 → `test_results` TEST-r1 → `trips` TEST-t1 → `sessions` TEST-s1 → `participants` TEST-p1.
+  - **Open points for the user:** Settings → "Delete all trips" only deletes the copies on this device; cloud copies stay (no delete permission). For Vercel, add the two env vars in the Vercel project settings, or the deployed app runs offline-only.
+- [x] **Step 4 — Session logs saved as project files** (2026-11-19)
+  - **Why:** the results analysis (and the report appendix) needs each test session as plain files on the laptop, not only in the browser or the database. A browser can't write into the project folder, but the Vite dev server (Node) can.
+  - **Files:** `app/vite.config.ts` (new `saveLogEndpoint()` plugin, dev server only: `POST /api/save-log` writes to `evaluation/results/<participant>/<session-id>/`), new `app/src/core/sessionLog.ts` (`buildSessionLogFiles()` → `session.json`, `trials.csv`, `events.csv`, `samples.csv`, `results.csv`; `saveSessionLog()` POSTs them, otherwise downloads them), `core/db.ts` (`tripEventRows(trip)` split out of `saveTripToDb` so events.csv and the database use the same rows), `core/tripStore.ts` (`csvCell` exported).
+  - **Safety:** folder names may only contain letters, digits, - and _ (no `../`); only the 5 known file names are written; 20 MB limit; POST only. The endpoint only exists in `npm run dev` / `dev:phone`, not in the built app.
+  - **Not called yet:** Step 5 (test mode) calls `saveSessionLog()` when a test session ends.
+  - **Verified** (the real `vite.config.ts` dev server started from a Node test script + the real `sessionLog.ts`): build + lint clean. A test session POSTed → 200, all 5 files written to `evaluation/results/TEST01/TEST-s1/` with the right columns; a comma + quotes in a warning message were quoted correctly in events.csv; an extra file name (`evil.sh`) was not written; participant `../../hack` → 400, nothing written outside; GET → 405. The test folder was deleted afterwards.
+  - **Not verified (user must test, after Step 5):** a real test session in the browser → files appear on the laptop; from the phone (`npm run dev:phone`) → files appear on the laptop; on the deployed app → the 5 files download (Chrome may ask once to "allow multiple downloads").
+  - **Open point for the user:** whether `evaluation/results/` is committed to git (it has codes, no names or images) or added to `.gitignore`. Nothing is ignored for now.
+- [ ] Step 5 — Test mode
+- [ ] Step 6 — Metrics + Results page
+- [ ] Step 7 — Pilot test (user)
+- [ ] Step 8 — 3 enhancements
+- [ ] Step 9 — Full data collection (user)
+- [ ] Step 10 — Results into report and poster
+
 ## 4. Minor project → Major project (comparison for the viva)
 
 | What | Minor project | Major project |
@@ -472,6 +511,10 @@ The full 10-step demo works from start to finish on both the laptop and the phon
 | 2026-10-07 | **Settings: "Your data" moved to the left column**; columns renamed "Driving and data" / "Warnings and screen"; both end at the same height (the right-hand cards share the extra space) | User request after the GPS removal left the left column short (361 vs 512 px). Now both 158–659 px at 1280 px |
 | 2026-10-07 | **Trip Report → PDF** via the browser's print window ("Save as PDF") + a print layout in `index.css`; no PDF library | User request; user chose this over jsPDF + html2canvas (a new ~400 kB dependency, charts as pictures) |
 | 2026-10-07 | Settings: **Your data** card (export all / delete all trips) + **quick speed buttons** 40 / 60 / 80 / 100 | User request: useful features and balanced Settings columns |
+| 2026-11-19 | **Continuous loud alarm while the shown risk is CRITICAL** (square wave, 1400 / 1000 Hz, 250 ms on / 150 ms off, volume 0.6); the two short critical beeps in `announce()` removed; alarm plays even with voice off | FINAL_PLAN D8 Fix A: two quiet beeps every 8 s were not noticeable enough at the most dangerous level. Uses the shown (hysteresis) level so it does not stutter |
+| 2026-11-19 | **Risk ring shows the score clamped into the shown level's band** (display only; logs keep the real score) | FINAL_PLAN D8 Fix B: the ring used the instant score while the level uses hysteresis, so "HIGH" could show with a nearly empty ring |
+| 2026-11-19 | **Supabase database** with a localStorage queue; text ids made by the app + upsert ignoring duplicates; RLS: anon may only read + add (no update / delete); trip samples not uploaded; refused rows set aside in `drivesafe-db-rejected` | FINAL_PLAN Step 3: shared research data from phone + laptop that survives offline use and can't be altered from the app. Setting refused rows aside stops one bad row blocking every later upload |
+| 2026-11-19 | **Session logs written by a Vite dev-server plugin** (`POST /api/save-log` → `evaluation/results/<participant>/<session-id>/`), download as the fallback | FINAL_PLAN Step 4: a browser can't write into the project folder; a plugin in `vite.config.ts` needs no new package or server, and the phone already uses the laptop's dev server |
 
 ---
 
@@ -499,4 +542,4 @@ The full 10-step demo works from start to finish on both the laptop and the phon
 
 ## 7. Next chat should start with:
 
-> **"Read CLAUDE.md, docs/progress.md and docs/CLAUDE.md (Phase 6 section). Phases 0–5 are done and tested. Phase 6: tasks 6.1–6.11 are done (incl. the user-added 6.1b / 6.1c / 6.10b); remaining: the user's real-camera demo run (checklist in progress.md, Phase 6) and fixing any bugs it finds. On 07 Oct six user-reported bugs were fixed (warnings repeating, blinks, calibration on the phone, head turned far) — see Phase 6 "Fix bugs"; they still need the user's real-camera check (laptop + phone). On 07 Oct phone GPS was removed for the time being; speed now comes only from the speed slider. Before pushing, the user must add and commit all new files (several are untracked). Never commit or push to git."**
+> **"Read CLAUDE.md, docs/progress.md, docs/CLAUDE.md (Phase 6 + Final plan sections) and docs/FINAL_PLAN.md. Phases 0–6 are built. Final plan Steps 1 (continuous CRITICAL alarm), 2 (risk ring matches the level) and 3 (Supabase database: supabase/schema.sql + core/db.ts, offline queue) and 4 (session log files: /api/save-log in vite.config.ts + core/sessionLog.ts) are done; the user's live checks are pending. Next: Step 5 (test mode, which calls saveTripToDb with the session id and saveSessionLog at the end). One step at a time. Never commit or push to git."**

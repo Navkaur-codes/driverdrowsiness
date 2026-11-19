@@ -152,6 +152,14 @@ export const CONFIG = {
   MILD_FATIGUE_YAWNS_PER_10MIN: 2,
   MILD_FATIGUE_PERCLOS: 15,
 
+  // ---------- Final fixes: continuous loud alarm while the shown risk level is CRITICAL ----------
+  // Square-wave beeps alternating high / low (siren-like), ON ms of sound then OFF ms of silence
+  CRITICAL_ALARM_HIGH_HZ: 1400,
+  CRITICAL_ALARM_LOW_HZ: 1000,
+  CRITICAL_ALARM_ON_MS: 250,
+  CRITICAL_ALARM_OFF_MS: 150,
+  CRITICAL_ALARM_VOLUME: 0.6, // 0–1 (normal warning beeps use 0.3)
+
   // ---------- Phase 5: Trip logging, report, history ----------
 
   // One sample of all signals every second (events keep their exact times).

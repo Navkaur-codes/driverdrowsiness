@@ -121,10 +121,9 @@ export function announce(warning: Warning, voiceEnabled: boolean) {
   const urgent = warning.type === 'critical' || warning.type === 'drowsy' || warning.escalated
   const useVoice = voiceEnabled && speechAvailable()
 
-  if (warning.type === 'critical') {
-    playBeep(1200, 300) // two high beeps for critical risk
-    setTimeout(() => playBeep(1200, 300), 400)
-  } else if (urgent || !useVoice) {
+  // Critical risk has no beep here: the Live page plays a continuous loud alarm (startAlarm in beep.ts)
+  // for as long as the shown level is CRITICAL, even with voice turned off.
+  if (warning.type !== 'critical' && (urgent || !useVoice)) {
     playBeep(1000, 400) // urgent warnings, or the only sound when voice is off
   }
 

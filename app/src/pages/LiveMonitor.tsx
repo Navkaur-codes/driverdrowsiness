@@ -20,10 +20,12 @@ import { createSpeedMonitor } from '../core/speed'
 import { loadSettings, type DriverSeat } from '../core/settings'
 import { createRiskEngine } from '../core/riskEngine'
 import { createWarningManager, announce } from '../core/warnings'
+import { startAlarm, stopAlarm } from '../core/beep'
 import { createTripLogger } from '../core/logger'
 import { keepScreenOn } from '../core/wakeLock'
 import { summarizeTrip } from '../core/tripStats'
 import { createTripId, saveTrip } from '../core/tripStore'
+import { saveTripToDb } from '../core/db'
 import type { Trip } from '../core/trip'
 import { CONFIG } from '../core/config'
 import { gsap, useGSAP, whenMotionAllowed } from '../animations/motion'
@@ -152,6 +154,8 @@ function LiveMonitor() {
           trip = null
           const saved = saveTrip(result)
           if (!saved) console.warn('Trip could not be saved to History (storage full or blocked)')
+          // Also queue it for the Supabase database (uploads in the background; null = not a test session)
+          saveTripToDb(result, null)
           if (openReport) {
             setTripSeconds(null)
             // The trip is passed along too, so the report works even if saving failed
@@ -299,6 +303,11 @@ function LiveMonitor() {
             current.topFactor = risk.topFactor
             current.riskPoints = risk.points
 
+            // Continuous loud alarm while the SHOWN level is CRITICAL (the shown level already holds
+            // 1 s before rising and 3 s before falling, so the alarm does not stutter). Plays even with voice off.
+            if (risk.shownLevel === 'CRITICAL') startAlarm()
+            else stopAlarm()
+
             // 9) Adaptive warnings (replace the minor project's fixed beep)
             const warning = warningManager.update(current, risk.shownLevel, now)
             if (warning) {
@@ -343,6 +352,7 @@ function LiveMonitor() {
       stopped = true
       cancelAnimationFrame(frameId)
       clearTimeout(bannerTimer)
+      stopAlarm() // never leave the alarm ringing after leaving the Live page
       phoneSession?.release() // free the YOLO model's memory when leaving the page
       if ('speechSynthesis' in window) window.speechSynthesis.cancel() // stop talking when leaving the page
     }

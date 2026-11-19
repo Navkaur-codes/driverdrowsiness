@@ -74,7 +74,7 @@ const CSV_COLUMNS: (keyof TripSample)[] = [
 ]
 
 // One CSV cell: empty for null, quoted if it contains a comma or quote
-function csvCell(value: unknown): string {
+export function csvCell(value: unknown): string {
   if (value === null || value === undefined) return ''
   const text = String(value)
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text

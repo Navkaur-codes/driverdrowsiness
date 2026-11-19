@@ -147,7 +147,7 @@ When your face appears (and at every Start Trip), the banner says **"Calibrating
 | **Trip bar** | **Start Trip**, or "Trip running mm:ss" + **End Trip**. |
 | **Calibration banner** | Calibration status + **Recalibrate** button. |
 | **Warning banner** | The last warning message, for 6 s. **Red** = urgent (critical, drowsy, or a repeated warning); **white with an amber edge** = normal. It slides in and out. |
-| **Risk ring** | The score **0–100** and the **level**: green LOW, amber MEDIUM, orange HIGH, red CRITICAL. **"Main risk"** = the biggest problem right now. The small bars show the points from each problem. |
+| **Risk ring** | The score **0–100** and the **level**: green LOW, amber MEDIUM, orange HIGH, red CRITICAL. The number and ring always stay inside the level's range (LOW 0–24, MEDIUM 25–49, HIGH 50–74, CRITICAL 75–100), so they never disagree with the level word; the Trip Report charts show the exact score. **"Main risk"** = the biggest problem right now. The small bars show the points from each problem. |
 | **Status label** | The most serious current state: **DROWSY! › PHONE! › DISTRACTED! › OVERSPEED! › No face › YAWNING › Eyes closed › Awake**. |
 | **Demo controls** | Speed slider 0–160 km/h (always shown; starts at 0) and "Simulate phone detected" (only with Demo mode on). |
 | **Tiles** | The detailed numbers (below). |
@@ -194,13 +194,14 @@ The tiles are in four labelled groups: **Fatigue · eyes and mouth**, **Attentio
 | Looking away ≥ 2 s | "Please keep your eyes on the road." |
 | Phone use | "Please avoid using your phone while driving." |
 | Overspeed | "You are exceeding the speed limit." |
-| Risk CRITICAL (several problems together) | "High risk detected. Please slow down and stay alert." *(+ two beeps)* |
+| Risk CRITICAL (several problems together) | "High risk detected. Please slow down and stay alert." *(+ a continuous loud alarm for as long as the risk stays CRITICAL)* |
 
 - **One message at a time**, the most dangerous problem first.
 - The **same message is not repeated within 20 s** (8 s for critical). Exception: when a problem **ends and then happens again** (drowsy, phone use, looking away or overspeed), the warning is given again straight away. "Please stay alert" (mild tiredness) keeps the 20 s wait.
 - If the same problem happens **again within 5 minutes**, the message becomes **stronger**, e.g. *"Warning again. You appear drowsy. Please take a break."* *(+ tone)*
 - **At a red light** (speed below 5 km/h) the app does **not** warn about looking away or the phone. Drowsiness, overspeed, "stay alert" and critical warnings still work. The slider starts at 0 km/h, so move it above 5 km/h to hear the looking-away and phone warnings.
 - With **Voice warnings off**, you get a tone + the message on screen instead.
+- **CRITICAL alarm:** while the risk level shows **CRITICAL**, a loud siren-like alarm (high / low beeps) plays non-stop, **even with Voice warnings off**. It starts about 1 s after the risk reaches CRITICAL and stops about 3 s after it drops below CRITICAL, or when you leave the Live page.
 
 ---
 
@@ -293,7 +294,7 @@ Each problem adds **points** depending on how serious it is right now:
 | Turn your head right / left / down ~4 s | DISTRACTED!, risk **MEDIUM** (at about 2.9 s), "Please keep your eyes on the road." |
 | Hold a real phone and look down at it ~3 s (or tick "Simulate phone detected" and look down) | PHONE! (after 1.5 s), risk **HIGH** (at about 2.5 s), "Avoid using your phone". The orange "phone NN%" box appears only for a real phone seen by YOLO; "Simulate phone detected" draws no box. |
 | Slider to **80 km/h** (limit 60) for 3–4 s | OVERSPEED!, risk **HIGH**, "You are exceeding the speed limit." |
-| Slider at 80 + close your eyes | **CRITICAL**, "High risk detected…" + two beeps |
+| Slider at 80 + close your eyes | **CRITICAL**, "High risk detected…" + continuous loud alarm (stops ~3 s after the risk drops) |
 | Slider back to **0** + look away | Score drops to **LOW**, no voice (red-light rule) |
 
 **Finish**
@@ -330,6 +331,9 @@ Each problem adds **points** depending on how serious it is right now:
 ## 15. Privacy and safety
 
 - No video, images or personal data are uploaded. All processing happens **on your device**.
-- **Settings and trips** are stored only in this browser (localStorage). Only you can see them, and clearing the browser data deletes them.
+- **Settings and trips** are stored in this browser (localStorage), and clearing the browser data deletes them there.
+- **Research database:** when the app has the project's Supabase keys, each finished trip (times, totals, summary and events, **not** the 1-per-second readings) is also saved to the project's online database, and so is test-mode data (participant code, session conditions, trials, results). No video, images or names are ever uploaded; a participant is only a code like "P01". Without internet, the data waits on the device and uploads automatically when you are back online.
+- **Test-session files:** when a test session ends (test mode, coming next), its readings are saved as files (`session.json` + 4 CSV files) in the project folder `evaluation/results/<participant code>/<session id>/` on the laptop running `npm run dev` / `npm run dev:phone`. On the published app the same files are downloaded instead (your browser may ask once to allow several downloads).
+- **Deleting:** Settings → "Delete all trips" deletes the copies on this device only. Copies already in the online database stay there (the app cannot change or delete database rows); ask the project team to remove them.
 - Saved PDF / CSV / JSON files contain your trip readings; share them only if you want to.
 - This is a **student research prototype**, not a certified safety device. Never rely on it instead of safe driving, and **don't operate the phone while driving**. Set it up before you start, and use Start / End Trip only when safely stopped.

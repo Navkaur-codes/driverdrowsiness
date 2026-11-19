@@ -918,7 +918,7 @@ Phase 3 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 3" as each ta
     - **escalated** = the same type was said within `ESCALATION_WINDOW_MINUTES`.
     - `MESSAGES` holds normal + escalated wording for all 6 types; the normal wording is exactly as in 4.4.
   - **`announce(warning, voiceEnabled)`** — output:
-    - critical → two 1200 Hz beeps;
+    - critical → two 1200 Hz beeps *(removed in Final Fix A, 2026-11-19: replaced by the continuous alarm in `beep.ts`)*;
     - urgent (drowsy/escalated), or voice off → a 1000 Hz beep;
     - voice on + available → `speechSynthesis.cancel()` then speak (rate 1.05).
     - **The banner text is shown by the Live page from `lastWarning` (Task 4.4).**
@@ -1584,3 +1584,57 @@ Order approved by the user on 2026-10-06: **fixes → GSAP → test → docs**.
 
 ### 6.7 Viva notes
 Phase 6 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 6".
+
+---
+
+## Final plan — Steps 1–10 (from 2026-11-19)
+
+> The approved plan is [FINAL_PLAN.md](FINAL_PLAN.md). Work **one step at a time**; after each step update progress.md, this section, VIVA_NOTES.md and (for visible changes) USER_GUIDE.md, then wait for the user. Claude never commits or pushes.
+
+### Step 1 — Fix A: continuous loud alarm at CRITICAL ✅ (2026-11-19)
+- **`core/beep.ts`:**
+  - `playBeep(frequency = 1000, durationMs = 400, volume = 0.3, type: OscillatorType = 'sine')` — the old calls work unchanged.
+  - `startAlarm()` — does nothing if already running (`alarmTimer !== null`); otherwise plays one beep at once, then `setInterval` every `ON_MS + OFF_MS` (400 ms). Each beep is a square wave at `CRITICAL_ALARM_VOLUME`, alternating `CRITICAL_ALARM_HIGH_HZ` / `CRITICAL_ALARM_LOW_HZ`.
+  - `stopAlarm()` — clears the interval; safe to call every frame.
+- **`core/config.ts`:** `CRITICAL_ALARM_HIGH_HZ: 1400`, `CRITICAL_ALARM_LOW_HZ: 1000`, `CRITICAL_ALARM_ON_MS: 250`, `CRITICAL_ALARM_OFF_MS: 150`, `CRITICAL_ALARM_VOLUME: 0.6`.
+- **`pages/LiveMonitor.tsx`:** right after `riskEngine.update` → `if (risk.shownLevel === 'CRITICAL') startAlarm() else stopAlarm()`; `stopAlarm()` in the main effect's cleanup.
+- **`core/warnings.ts` `announce()`:** critical gives no beep any more (voice + banner unchanged); other warnings keep the 1000 Hz beep rules.
+- **Rules:** the shown (hysteresis) level drives the alarm, so it starts after CRITICAL holds 1 s and stops 3 s after it falls; it ignores the voice setting.
+- **Verified / not verified:** see progress.md → Final plan → Step 1.
+
+### Step 2 — Fix B: the risk ring matches the shown level ✅ (2026-11-19)
+- **Cause:** `RiskRing` drew the arc and number from `signals.riskScore` (instant), while the level word is `signals.riskLevel` = the engine's `shownLevel` (hysteresis 1 s up / 3 s down).
+- **`components/RiskRing.tsx`:**
+  - `LEVEL_BANDS: Record<RiskLevel, [min, max]>` built from `CONFIG.RISK_MEDIUM_FROM / RISK_HIGH_FROM / RISK_CRITICAL_FROM` → LOW 0–24, MEDIUM 25–49, HIGH 50–74, CRITICAL 75–100.
+  - `scoreInLevelBand(score, level)` = `Math.round(score)` clamped into the band (rounded first, so MEDIUM 49.6 shows 49, not 50).
+  - `shownScore` is used for the arc length, the centre number and the aria-label.
+- **Display only:** nothing else reads `shownScore`; the logger, trip data, Trip Report charts and safety score keep the real `riskScore`.
+- **Verified / not verified:** see progress.md → Final plan → Step 2.
+
+### Step 3 — Supabase database ✅ (2026-11-19)
+- **Keys:** `app/.env` (git-ignored) holds `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (publishable key). Claude never reads them aloud or types credentials. Without them `db.ts` creates no client and the app is offline-only.
+- **`supabase/schema.sql`** (run by the user in the SQL Editor; safe to re-run):
+  - `participants` (id, code, glasses, beard, head_covering, notes), `sessions` (id, participant_id → participants, device, lighting, lux, eyewear, passenger, created_at), `trips` (id, session_id → sessions or null, started_at, ended_at, totals jsonb, summary jsonb), `trip_events` (id = trip id + "-" + index, trip_id → trips, type, start_s, end_s, duration_s, speed_kmh, max_risk, message), `test_trials` (id, session_id, trial, detector, expected, detected, cue_t, event_t, delay_s), `test_results` (id, session_id or condition, detector, tp, fp, fn, tn, accuracy, precision, recall, f1, mean_delay).
+  - All ids are **text made by the app** (`createTripId()`), so a re-sent row is ignored, never duplicated. `end` is an SQL keyword → `start_s` / `end_s` / `duration_s`.
+  - RLS on for all tables; the `anon` role has SELECT + INSERT policies only (no UPDATE / DELETE).
+- **`core/db.ts`:**
+  - Row types `ParticipantRow`, `SessionRow`, `TripRow`, `TripEventRow`, `TestTrialRow`, `TestResultRow` (same column names as the SQL).
+  - Queue: localStorage `drivesafe-db-queue` = `{ table, row }[]`. Save helpers (`saveParticipant`, `saveSession`, `saveTripToDb(trip, sessionId)`, `saveTestTrials`, `saveTestResults`) add to the queue, then call `syncQueue()` without waiting. `saveTripToDb` queues the trip before its events.
+  - `syncQueue()`: one run at a time; uploads `queue[0]` with `upsert(row, { onConflict: 'id', ignoreDuplicates: true })`; on success removes it; on status 400 / 409 moves it to `drivesafe-db-rejected` and continues; on any other error stops (rows wait). `startDbSync()` (called in `main.tsx`) = sync once + on `window 'online'`.
+  - Load helpers `loadParticipants`, `loadSessions(participantId?)`, `loadDbTrips(sessionId?)`, `loadTripEvents(tripId)`, `loadTestTrials(sessionId?)`, `loadTestResults(sessionId?)` → cloud rows + queued rows not yet uploaded; on error / offline → queued rows only.
+- **`pages/LiveMonitor.tsx`:** after `saveTrip(result)` → `saveTripToDb(result, null)` (null = not a test session; Step 5 will pass the session id).
+- **Unchanged:** `tripStore.ts` / History stay in localStorage. Samples are not uploaded. "Delete all trips" deletes local copies only.
+- **Verified / not verified:** see progress.md → Final plan → Step 3.
+
+### Step 4 — Session logs saved as project files ✅ (2026-11-19)
+- **`app/vite.config.ts` → `saveLogEndpoint()`** (`apply: 'serve'`, so dev / dev:phone only):
+  - `POST /api/save-log` with JSON `{ participant, sessionId, files: { 'session.json': text, 'trials.csv': text, ... } }`.
+  - Writes to `<project>/evaluation/results/<participant>/<sessionId>/` (`PROJECT_ROOT` = one level above `app/`). Replies `{ ok: true, folder, written }`.
+  - Rules: `isSafeName` = `/^[A-Za-z0-9_-]{1,64}$/` for both folder names (else 400); only `LOG_FILES` (the 5 names) are written; body over `MAX_LOG_BYTES` (20 MB) → 413; non-POST → 405.
+- **`core/sessionLog.ts`:**
+  - `SessionLog` = `{ participant: ParticipantRow, session: SessionRow, trip: Trip | null, trials: TestTrialRow[], results: TestResultRow[] }`.
+  - `buildSessionLogFiles(log)` → `session.json` (participant, session, trip settings / calibration / totals / summary), `trials.csv`, `events.csv` (`tripEventRows`, same columns as `trip_events`), `samples.csv` (`tripToCsv`), `results.csv`.
+  - `saveSessionLog(log)` → POST; if the reply isn't `{ ok: true }` JSON (no dev server, Vercel, no connection) → `downloadFile` for each file as `drivesafe-<participant>-<session>-<file>`. Returns `'project' | 'download'`.
+- **Small exports:** `tripEventRows(trip)` in `db.ts` (used by `saveTripToDb` and events.csv); `csvCell` in `tripStore.ts`.
+- **Not called yet** — Step 5 calls it at the end of a test session.
+- **Verified / not verified:** see progress.md → Final plan → Step 4.
