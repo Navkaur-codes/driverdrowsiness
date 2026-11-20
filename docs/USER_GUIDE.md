@@ -81,7 +81,7 @@ The menu is at the **bottom** on phones and at the **top** on laptops.
 | **Live** | The main screen: camera, risk level, warnings, **Start Trip / End Trip** |
 | **Report** | The report of a trip. Opens after End Trip; the menu button shows your **latest** trip |
 | **History** | Your saved trips (last 10, on this device): open a report or delete a trip |
-| **Results** | Evaluation results of all **test sessions** (see 14b): accuracy, precision, recall, F1, delays, per condition / participant / device, charts, CSV export |
+| **Results** | Evaluation results of all **test sessions** (see 14b): TP / FP / FN / TN, accuracy, precision, recall and F1 per detector, plus the overall system values; CSV export |
 | **Settings** | Speed limit (+ quick buttons), driver's seat, voice warnings + test, keep screen on, demo mode, your data (export / delete all trips) |
 
 ---
@@ -345,7 +345,7 @@ Test mode runs a scripted session for measuring how well the detectors work.
 
 If a **passenger** is visible, also choose the **driver's seat** (the side of the screen the driver is on) — it is used to check that the app followed the right face.
 
-**Results:** open **Results** in the menu. Use the filters (participant, lighting, eyewear, passenger, device) and the condition drop-down. Each table has a **CSV** button; **Save all tables** writes them to `evaluation/results/summary/` (with `npm run dev`) or downloads them.
+**Results:** open **Results** in the menu. It shows one table — each detector (drowsiness, yawning, attention, phone, overspeed, risk) with TP, FP, FN, TN, accuracy, precision, recall and F1 — and the **Overall system** row and cards (all trials together). **CSV** downloads the table.
 
 To go back to normal trips, switch Test mode off.
 
