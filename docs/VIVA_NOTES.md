@@ -790,6 +790,8 @@ The PDF button opens the browser's own print window ("Save as PDF") with a speci
 | Why negative trials (blinking, talking, a short glance, phone on the mount)? | To measure false alarms. A system that warns all the time would get perfect recall but be useless; negative trials give the false-positive rate. |
 | Why a fixed timeline? | Every participant gets exactly the same cues in the same order and timing, so the results can be compared fairly between people and conditions. |
 | How is the warning delay measured? | The browser's speech engine fires an `onstart` event when the voice really begins. The time from the warning decision to that moment is stored with the warning. |
+| What happens if a warning comes while a cue is being spoken? | It waits and is spoken right after the cue, so the instruction is never cut off. (Found in the real test data: overlapping speech made warnings disappear silently, so all speech now goes through one function that queues or interrupts on purpose, with a short pause after interrupting.) |
+| Why is the next cue not shown during the rest? | Participants read it and started early, before the cue time, so their event fell outside the trial window and was counted as missed. |
 | Why are the cues allowed to interrupt a warning? | So the participant always hears the instruction straight away and the cue time is exact. The warning itself was already logged when it was decided. |
 
 ### Step 6 — Metrics and the Results page

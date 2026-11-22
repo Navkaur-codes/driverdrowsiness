@@ -1672,6 +1672,12 @@ Phase 6 viva notes go in [VIVA_NOTES.md](VIVA_NOTES.md) → "Phase 6".
 - **DB:** `sessions.driver_side`, `test_trials.warning_delay_s`; `totals.performance.avgSpeechDelayS`.
 - **Verified / not verified:** see progress.md → Final plan → Step 6.
 
+### Fix — speech in test mode (2026-11-22)
+- **`core/warnings.ts`** is the only place that talks: `speakInterrupting(u)` (if something is speaking: `cancel()`, then speak after `CONFIG.SPEECH_RESTART_DELAY_MS`; newer interrupting messages replace waiting ones), `speakAfterCurrent(u)` (queue after the current message, keeping order behind a waiting one), `speakCueText(text)` (cue: interrupts warnings, sets `cueSpeaking` until `onend` / `onerror` or `CUE_MAX_SPEAK_SECONDS`), `stopSpeech()` (cancel + clear the waiting list; used by the Live page cleanup and the warning test).
+- **`announce()`:** `cueSpeaking` → `speakAfterCurrent`, else `speakInterrupting`. `onSpeechStart` (logger speech delay) still fires at the real voice start.
+- **TestBar rest text:** "Get ready for the next trial…" (the next cue is not shown early).
+- **Verified / not verified:** see progress.md → Final plan → Fix — warnings out of sync.
+
 ### Step 8 — The 3 enhancements ✅ (2026-11-19)
 - **Camera alert:** `faceTracker.frameBrightness(video)` (32 × 24 canvas, luma `0.299R + 0.587G + 0.114B`). LiveMonitor: every `BRIGHTNESS_CHECK_MS` → `current.brightness`; `lastFaceSeenAt`; `current.cameraProblem` = 'dark' (< `DARK_BRIGHTNESS_LIMIT`) / 'no_face' (≥ `FACE_LOST_ALERT_SECONDS`) / null. `warnings.ts`: new `WarningType` 'camera' (PRIORITY after drowsy; in EPISODE_TYPES); active when `cameraProblem !== null`. "Camera" tile.
 - **Head tilt:** `headDown = pose.pitch < −EYE_CHECK_MAX_DOWN_PITCH_DEG` → `eyeMonitor.update(null, ...)` like `headTurned`.

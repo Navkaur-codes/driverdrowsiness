@@ -19,7 +19,7 @@ import { createPhoneUseMonitor } from '../core/phoneEvent'
 import { createSpeedMonitor } from '../core/speed'
 import { loadSettings, type DriverSeat } from '../core/settings'
 import { createRiskEngine } from '../core/riskEngine'
-import { createWarningManager, announce } from '../core/warnings'
+import { createWarningManager, announce, stopSpeech } from '../core/warnings'
 import { startAlarm, stopAlarm } from '../core/beep'
 import { createTripLogger } from '../core/logger'
 import { keepScreenOn } from '../core/wakeLock'
@@ -442,7 +442,7 @@ function LiveMonitor() {
       clearTimeout(bannerTimer)
       stopAlarm() // never leave the alarm ringing after leaving the Live page
       phoneSession?.release() // free the YOLO model's memory when leaving the page
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel() // stop talking when leaving the page
+      stopSpeech() // stop talking (and any message waiting to be said) when leaving the page
     }
   }, [settings, navigate, testSetup])
 
@@ -739,7 +739,9 @@ function TestBar({ setup, status, running, ready, onStart, onEnd }: TestBarProps
     : status.trial
       ? `Trial ${status.index + 1} of ${TEST_SCRIPT.length}`
       : 'Rest — look at the road'
-  const text = !status ? 'The cues start after calibration.' : status.trial ? status.trial.cue : next ? `Next: ${next.cue}` : 'Finishing…'
+  // During a rest the next cue is NOT shown: participants started acting on it early (before the cue time),
+  // so their events fell outside the trial window.
+  const text = !status ? 'The cues start after calibration.' : status.trial ? status.trial.cue : next ? 'Get ready for the next trial…' : 'Finishing…'
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-signal/40 bg-card p-3">

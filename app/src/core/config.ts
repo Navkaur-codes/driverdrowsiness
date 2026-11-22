@@ -191,4 +191,9 @@ export const CONFIG = {
   // Final plan Step 6: a detection counts for a test trial if its event starts between the cue and
   // the end of the trial + this tolerance (e.g. the eyes-closed timer needs a moment after the cue)
   TEST_MATCH_TOLERANCE_SECONDS: 2,
+  // Speech: when a new message cuts off one being spoken, wait this long after cancel() before speaking.
+  // (Speaking straight after cancel() can make the browser drop the new message silently.)
+  SPEECH_RESTART_DELAY_MS: 150,
+  // A test cue counts as "being spoken" for at most this long (safety, in case the end is never reported)
+  CUE_MAX_SPEAK_SECONDS: 8,
 }

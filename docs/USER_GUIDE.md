@@ -339,7 +339,7 @@ Test mode runs a scripted session for measuring how well the detectors work.
 1. **Settings → Research → Test mode:** switch it on. Choose a participant, or add one with a **code** only (e.g. `P01` — never a real name) and tick glasses / beard / head covering.
 2. Set the **session conditions**: device, lighting (and the light level in lux if you measured it), eyewear, and whether a passenger is visible.
 3. Open **Live**. Instead of "Start Trip" you see **Start test session** with the participant and conditions. Press it.
-4. Look at the road for the **3-second calibration**. Then the app speaks **19 cues** (also shown in large text), e.g. "Close your eyes for three seconds", with a 5-second rest before each one. Just do what it says. It takes about **5 minutes**.
+4. Look at the road for the **3-second calibration**. Then the app speaks **19 cues** (also shown in large text), e.g. "Close your eyes for three seconds", with a 5-second rest before each one (the screen then says "Get ready for the next trial" — wait for the cue before acting). Just do what it says. A warning that comes while a cue is being spoken is said right after the cue. It takes about **5 minutes**.
 5. You need a second phone (or a phone-sized object) for the phone cues. The **speed is set by the app** (the slider is not used).
 6. At the end the Trip Report opens. The session is saved to History, the research database and (with `npm run dev`) the files in `evaluation/results/<code>/<session>/`. **Stop** ends the session early and saves what was done.
 

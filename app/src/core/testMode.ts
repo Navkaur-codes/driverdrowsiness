@@ -4,7 +4,7 @@
 // detected events to count TP / FP / FN / TN — so no video has to be labelled by hand.
 import { CONFIG } from './config'
 import { createTripId } from './tripStore'
-import { speechAvailable } from './warnings'
+import { speakCueText } from './warnings'
 import type { ParticipantRow, SessionRow, TestTrialRow } from './db'
 
 export type TestDetector = 'drowsiness' | 'yawning' | 'attention' | 'phone' | 'overspeed' | 'risk'
@@ -119,12 +119,10 @@ export function testSpeedKmh(trial: ScriptTrial | null, speedLimitKmh: number): 
   return Math.max(CONFIG.STOPPED_SPEED_KMH + 10, speedLimitKmh - 20)
 }
 
-// Speak a cue. It interrupts any warning still being spoken, so the cue starts at once
-// (the cue time is then the real start of the instruction).
+// Speak a cue. It interrupts any warning still being spoken, so the cue starts at once; warnings that
+// come while the cue is spoken wait until it ends (see speakCueText in warnings.ts).
 export function speakCue(text: string) {
-  if (!speechAvailable()) return // the cue is still shown on screen
-  window.speechSynthesis.cancel()
-  window.speechSynthesis.speak(new SpeechSynthesisUtterance(text))
+  speakCueText(text)
 }
 
 // Trials as test_trials rows. detected / event_t / delays are filled in by scoreTrial (testMetrics.ts).

@@ -112,7 +112,7 @@ export function playTestWarnings(voiceEnabled: boolean, onMessage: (text: string
 
   return () => {
     timers.forEach(clearTimeout)
-    if (speechAvailable()) window.speechSynthesis.cancel()
+    stopSpeech()
     onMessage(null)
   }
 }
@@ -135,10 +135,71 @@ export function announce(warning: Warning, voiceEnabled: boolean, onSpeechStart?
   }
 
   if (useVoice) {
-    window.speechSynthesis.cancel() // newest warning replaces any message still being spoken
     const utterance = new SpeechSynthesisUtterance(warning.message)
     utterance.rate = 1.05
     utterance.onstart = () => onSpeechStart?.()
-    window.speechSynthesis.speak(utterance)
+    // While a test cue is being spoken, the warning waits until the cue ends (the participant must hear
+    // the instruction). Otherwise the newest warning replaces any warning still being spoken.
+    if (cueSpeaking) speakAfterCurrent(utterance)
+    else speakInterrupting(utterance)
   }
+}
+
+// ---------- Speech: one place that talks, so cues and warnings never cut each other off by mistake ----------
+
+let cueSpeaking = false // a test-mode cue is being spoken (warnings wait for it)
+let cueSafetyTimer = 0
+let restartTimer: number | null = null // a message waiting for the short pause after cancel()
+let waiting: SpeechSynthesisUtterance[] = [] // spoken in order once that pause is over
+
+// Add to the end of what is being said (the browser speaks it afterwards)
+function speakAfterCurrent(utterance: SpeechSynthesisUtterance) {
+  if (restartTimer !== null) waiting.push(utterance) // keep the order: after the message still waiting
+  else window.speechSynthesis.speak(utterance)
+}
+
+// Stop what is being said and say this instead. Speaking straight after cancel() can make the browser
+// drop the new message silently, so it is spoken after SPEECH_RESTART_DELAY_MS.
+function speakInterrupting(utterance: SpeechSynthesisUtterance) {
+  const synth = window.speechSynthesis
+  if (!synth.speaking && !synth.pending && restartTimer === null) {
+    synth.speak(utterance) // nothing to interrupt
+    return
+  }
+  synth.cancel()
+  waiting = [utterance] // anything else still waiting is replaced by this newer message
+  if (restartTimer !== null) clearTimeout(restartTimer)
+  restartTimer = window.setTimeout(() => {
+    restartTimer = null
+    const list = waiting
+    waiting = []
+    list.forEach((u) => synth.speak(u))
+  }, CONFIG.SPEECH_RESTART_DELAY_MS)
+}
+
+// Test mode: speak a cue. It interrupts a warning (the instruction comes first), and warnings given
+// while it is spoken wait until it ends.
+export function speakCueText(text: string) {
+  if (!speechAvailable()) return // the cue is still shown on screen
+  const utterance = new SpeechSynthesisUtterance(text)
+  const cueDone = () => {
+    cueSpeaking = false
+    clearTimeout(cueSafetyTimer)
+  }
+  utterance.onend = cueDone
+  utterance.onerror = cueDone
+  cueSpeaking = true
+  clearTimeout(cueSafetyTimer)
+  cueSafetyTimer = window.setTimeout(cueDone, CONFIG.CUE_MAX_SPEAK_SECONDS * 1000) // never wait forever
+  speakInterrupting(utterance)
+}
+
+// Stop all speech now (leaving the Live page, stopping the warning test)
+export function stopSpeech() {
+  if (restartTimer !== null) clearTimeout(restartTimer)
+  restartTimer = null
+  waiting = []
+  cueSpeaking = false
+  clearTimeout(cueSafetyTimer)
+  if (speechAvailable()) window.speechSynthesis.cancel()
 }
