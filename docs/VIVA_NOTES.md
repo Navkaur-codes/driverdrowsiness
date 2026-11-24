@@ -78,7 +78,7 @@ All of these feed a transparent, rule-based **risk engine** that gives one risk 
   EAR · MAR · head angles          "cell phone" box        speed vs limit
         │                                │                       │
   eyes / yawn / attention ──────► phone-use rule            overspeed
-        │                    (phone + looking away + 1.5 s)      │
+        │                    (phone + away, or near face, 1.5 s) │
         └───────────────┬────────────────┴───────────────────────┘
                         ▼
               DriverSignals  (shared "notice board")
@@ -253,7 +253,9 @@ This runs about **4 times per second**, while face tracking runs every frame.
 I ran the **official Ultralytics Python code** and **my browser code** on the same sample photo. Both found the **same 3 people**, with boxes within **1 %**, and no false phone. One detection takes about **100 ms** on the laptop.
 
 **Q: Does YOLO detect phone *use*?**
-**No.** YOLO only finds a phone **object**. **Possible phone use** = phone visible **AND** the driver looking down/left/right/away (MediaPipe) **AND** both lasting **≥ 1.5 s**.
+**No.** YOLO only finds a phone **object**. **Possible phone use** = for **≥ 1.5 s**, either
+- phone visible **AND** the driver looking down/left/right/away (MediaPipe), **or**
+- the phone box is **near the driver's face** (its centre within 0.75 face sizes around the face box: phone at the ear, phone held in front of the face). Added 2026-11-24 because in the first test sessions a phone at the ear or held up in front of the face was never counted: the driver still faced the road.
 
 | Situation | Result |
 |---|---|
@@ -261,6 +263,7 @@ I ran the **official Ultralytics Python code** and **my browser code** on the sa
 | Looking down, no phone | Not phone use (it is a distraction) |
 | Phone + looking down 1 s | Not phone use (too short) |
 | Phone + looking down 2.5 s | **1 possible phone-use event** |
+| Phone at the ear / in front of the face 2 s, eyes on the road | **1 possible phone-use event** |
 
 Combining evidence (object + gaze direction + time) gives fewer false alarms than any one alone. This is the **multimodal** idea.
 

@@ -89,7 +89,10 @@ export const CONFIG = {
   // After YOLO sees a phone, it still counts as visible for this long. One missed YOLO run (blur, tilt)
   // then does not restart the phone-use timer.
   PHONE_HOLD_MS: 1000,
-  // Phone visible + driver looking away/down continuously this long = 1 possible phone-use event.
+  // A phone box whose centre is within this many face sizes around the face counts as "near the face"
+  // (phone at the ear, phone held in front of the face). A phone on the mount is further away.
+  PHONE_NEAR_FACE_MARGIN: 0.75,
+  // (Phone visible + looking away/down) OR phone near the face, continuously this long = 1 phone-use event.
   PHONE_USE_SECONDS: 1.5,
 
   // ---------- Phase 3: Speed (simulated with the speed slider) ----------

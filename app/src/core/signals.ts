@@ -76,7 +76,7 @@ export type DriverSignals = {
   phoneVisible: boolean // YOLO sees a phone (or "Simulate phone" is on)
   phoneBox: PhoneBox | null // best phone box, for drawing
   phoneSimulated: boolean
-  isPhoneUse: boolean // phone visible + looking away/down for >= PHONE_USE_SECONDS
+  isPhoneUse: boolean // (phone + looking away/down) or phone near the face, for >= PHONE_USE_SECONDS
   phoneUseEvents: number
   phoneUseSeconds: number // duration of the current/last phone-use period
 

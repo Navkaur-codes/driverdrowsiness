@@ -15,7 +15,7 @@ import { createCalibrator } from '../core/calibration'
 import { createEmptySignals, type DriverSignals, type PhoneBox, type Warning } from '../core/signals'
 import { drawFace, drawPhoneBoxes } from '../core/overlay'
 import { loadPhoneDetector, detectObjects } from '../core/phoneDetector'
-import { createPhoneUseMonitor } from '../core/phoneEvent'
+import { createPhoneUseMonitor, phoneNearFace } from '../core/phoneEvent'
 import { createSpeedMonitor } from '../core/speed'
 import { loadSettings, type DriverSeat } from '../core/settings'
 import { createRiskEngine } from '../core/riskEngine'
@@ -209,6 +209,7 @@ function LiveMonitor() {
         }
         let phoneBoxes: PhoneBox[] = [] // latest YOLO result, reused between YOLO runs
         let lastPhoneSeenAt = -Infinity // time of the last YOLO run that found a phone
+        let lastNearFaceAt = -Infinity // last time a found phone was near the driver's face
         let phoneBusy = false
         let lastPhoneRun = 0
         let frames = 0
@@ -301,11 +302,13 @@ function LiveMonitor() {
                 .catch((error) => console.error('YOLO detection failed', error))
                 .finally(() => (phoneBusy = false))
             }
-            // Phone-use rule: phone (YOLO or demo switch) + looking away + time
+            // Phone-use rule: (phone (YOLO or demo switch) + looking away) or phone near the face, + time
             // (a phone seen in the last PHONE_HOLD_MS still counts, so one missed YOLO run does not reset the timer)
             const phoneSeenRecently = now - lastPhoneSeenAt <= CONFIG.PHONE_HOLD_MS
             const phoneVisible = phoneSeenRecently || simulatePhoneRef.current
-            const phoneUse = phoneUseMonitor.update(phoneVisible, attention.attention, now)
+            if (face && phoneSeenRecently && phoneBoxes.some((box) => phoneNearFace(box, face.landmarks))) lastNearFaceAt = now
+            const nearFace = now - lastNearFaceAt <= CONFIG.PHONE_HOLD_MS
+            const phoneUse = phoneUseMonitor.update(phoneVisible, nearFace, attention.attention, now)
 
             // 6) Speed from the speed slider -> overspeed / distance
             // (in a test session the script sets the speed: above the limit only in overspeed trials)

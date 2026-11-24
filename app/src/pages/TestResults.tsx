@@ -7,8 +7,12 @@ import { csvCell, downloadFile } from '../core/tripStore'
 // Results page (Final plan Step 6): accuracy, precision, recall and F1 per detector, and for the whole
 // system (all trials together). Calculated from the saved test trials (database + rows still waiting to
 // upload). The page only READS data.
+// Risk-level trials are not shown: every one of them expects a high level, so they have no negatives and
+// cannot give a fair accuracy. They are still saved in the database as before.
 
 const COLUMNS = ['Detector', 'Trials', 'TP', 'FP', 'FN', 'TN', 'Accuracy', 'Precision', 'Recall', 'F1']
+
+const SHOWN_DETECTORS = DETECTORS.filter((d) => d !== 'risk')
 
 const f1Text = (value: number | null) => (value === null ? '–' : value.toFixed(2))
 
@@ -32,10 +36,10 @@ function TestResults() {
 
   if (!trials) return <p className="text-sm text-muted">Loading results…</p>
 
-  const detectorRows = DETECTORS.map((detector) => row(detector, metricsFor(trials.filter((t) => t.detector === detector))))
-  const overall = metricsFor(trials) // the whole system: all trials of all detectors together
+  const scored = trials.filter((t) => t.detector !== 'risk')
+  const detectorRows = SHOWN_DETECTORS.map((detector) => row(detector, metricsFor(scored.filter((t) => t.detector === detector))))
+  const overall = metricsFor(scored) // the whole system: all trials of the detectors above together
   const overallRow = row('Overall system', overall)
-  const sessions = new Set(trials.map((t) => t.session_id)).size
 
   function exportCsv() {
     const csv = [COLUMNS, ...detectorRows, overallRow].map((r) => r.map(csvCell).join(',')).join('\n')
@@ -44,14 +48,9 @@ function TestResults() {
 
   return (
     <section className="mx-auto flex w-full max-w-4xl flex-col gap-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink">Test results</h1>
-        <p className="text-sm text-muted">
-          {sessions} test sessions · {trials.length} trials
-        </p>
-      </div>
+      <h1 className="text-2xl font-bold tracking-tight text-ink">Test results</h1>
 
-      {trials.length === 0 ? (
+      {scored.length === 0 ? (
         <p className="rounded-lg border border-dashed border-faint bg-card p-6 text-center text-sm text-muted">
           No test trials yet. Run a test session (Settings → Research → Test mode), then come back here.
         </p>
