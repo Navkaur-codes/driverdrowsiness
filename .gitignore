@@ -35,3 +35,7 @@ venv/
 
 # NOTE: app/public/models/ (~51 MB) must stay committed — the deployed app loads the face model,
 # YOLO and their WebAssembly runtimes from there (YOLO has no internet fallback).
+
+# Project notes and documents (kept on this computer only, not uploaded)
+CLAUDE.md
+docs/

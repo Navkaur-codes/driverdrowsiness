@@ -6,30 +6,37 @@ A 4th-year CSE major project that extends my minor project (Python + OpenCV + Me
 
 > *A multimodal driver safety monitoring system that combines facial landmark-based fatigue and attention analysis, pretrained object detection for phone detection, speed monitoring against a user-set limit, multimodal risk assessment, and adaptive voice warnings.*
 
-Everything runs **on the device, in the browser**: no backend server is needed (only static hosting), and the video never leaves the device.
+**Live app:** https://driverdrowsiness-iota.vercel.app/
 
-| Live monitoring (laptop) | Trip report |
-|---|---|
-| ![Live monitoring](docs/screenshots/02-live-laptop.png) | ![Trip report](docs/screenshots/04-report-laptop.png) |
-
-More screenshots: [Home](docs/screenshots/01-home-laptop.png) · [Live on a phone](docs/screenshots/03-live-phone.png) · [History](docs/screenshots/05-history-laptop.png) · [Settings](docs/screenshots/06-settings-laptop.png)
-*(The camera picture in the screenshots is Chrome's built-in test video.)*
+All detection runs **on the device, in the browser**: the video never leaves the device. A Supabase database (optional) stores trip summaries and test results; without it the app still works fully offline.
 
 ## Features
 
-| Phase | Feature | How |
+| Area | Feature | How |
 |---|---|---|
-| 1 | Drowsiness: EAR (same formula as the minor project), eyes closed ≥ 1.5 s, PERCLOS | MediaPipe Face Landmarker |
-| 2 | Yawning (MAR), head direction, distraction (looking away ≥ 2 s), attention score, 3-second personal calibration | MediaPipe landmarks + head-pose matrix |
-| 3 | Phone detection + possible phone-use rule (phone **and** looking away **and** ≥ 1.5 s) | Pretrained **YOLO11n** (COCO "cell phone") via ONNX Runtime Web |
-| 3 | Simulated speed (speed slider), overspeed events, distance, average/max speed | Speed slider on the Live page |
-| 4 | Multimodal **risk engine** → score 0–100 and LOW / MEDIUM / HIGH / CRITICAL, with the main reason | Rule-based, explainable points system |
-| 4 | **Adaptive voice warnings** (type, severity, persistence, repetition; cooldowns; no nagging at a red light) | Web Speech API + tones |
-| 5 | **Trips**: Start / End Trip, trip recorder (1 sample/s + events with exact times), **Trip Report** (safety score, main risk factor, stats, charts, event timeline), **History** (last 10 trips), **PDF / CSV / JSON export** | localStorage + Recharts |
-| 6 | Light "paper and ink" design, laptop layouts, **driver's seat** setting (follow only the driver when a passenger is visible), **keep screen on**, **your data** (export / delete all trips), quick speed-limit buttons, faster first load, smooth animations that respect "reduce motion" (measured: no FPS loss) | Tailwind tokens, React lazy loading, GSAP, Screen Wake Lock API |
+| Drowsiness | EAR (same formula as the minor project), eyes closed ≥ 1.5 s, PERCLOS, blink count and blink rate; eyes are not judged while the head is turned or tilted down | MediaPipe Face Landmarker |
+| Yawning | MAR, mouth wide open ≥ 1.5 s = 1 yawn | MediaPipe landmarks |
+| Attention | Head direction, distraction (looking away ≥ 2 s), attention score | Head-pose matrix |
+| Calibration | 3-second personal calibration of eye, mouth and "road" head position | Driver's own baseline values |
+| Phone | Phone detection + possible phone-use rule: (phone **and** looking away) **or** phone held near the face, for ≥ 1.5 s | Pretrained **YOLO11n** (COCO "cell phone") via ONNX Runtime Web |
+| Speed | Simulated speed (speed slider), overspeed events, distance, average/max speed | Speed slider on the Live page |
+| Risk engine | Score 0–100 and LOW / MEDIUM / HIGH / CRITICAL, with the main reason; speed context; continuous alarm at CRITICAL | Rule-based, explainable points system |
+| Warnings | **Adaptive voice warnings** (type, severity, repetition, cooldowns) + "camera too dark / face not visible" alert | Web Speech API + tones |
+| Trips | Start / End Trip, recorder (1 sample/s + timed events), **Trip Report** (safety score, main risk factor, charts, event timeline), **History**, **PDF / CSV / JSON export** | localStorage + Recharts |
+| Database | Trips, events, participants, test sessions and test trials saved to the cloud; offline queue that uploads later | **Supabase** (PostgreSQL, insert-only access) |
+| Evaluation | **Test mode**: a scripted session of 19 spoken cues (eyes closed, yawn, look away, phone, overspeed …); every trial is scored as TP / FP / FN / TN | Settings → Research → Test mode |
+| Results | **Results page**: accuracy, precision, recall and F1 per detector and for the overall system, with CSV export | Calculated from the saved test trials |
+| Design | Light "paper and ink" design, phone and laptop layouts, driver's seat setting (follow only the driver when a passenger is visible), keep screen on, your data (export / delete) | Tailwind, React lazy loading, GSAP, Screen Wake Lock API |
 
-**How to use the app:** see the [User Guide](docs/USER_GUIDE.md).
-**How it is built:** see [Architecture](docs/ARCHITECTURE.md) ([diagram as a picture](docs/screenshots/architecture.png)).
+## Pilot evaluation
+
+Scripted test sessions with real participants (normal light, with and without a passenger), 96 scored trials:
+
+| Accuracy | Precision | Recall | F1 score |
+|---|---|---|---|
+| 89.6 % | 93.3 % | 90.3 % | 0.92 |
+
+Weakest areas: some head turns are missed (mostly with a passenger in view), and a phone on a mount close to the face can count as phone use. This is a small pilot, not a large user study. The live numbers are on the app's **Results** page.
 
 ## Requirements
 
@@ -55,23 +62,37 @@ npm run dev:phone    # phone on the same Wi-Fi: https://<laptop-ip>:5173 (accept
 | `npm run lint` | Check the code with oxlint |
 
 **First run:** open the app → **Settings** (speed limit, driver's seat) → **Live** → **Start Trip** (look at the road for 3 s while it calibrates) … **End Trip** → the Trip Report opens.
-The speed slider on the Live page sets the speed. For a demo: Settings → **Demo mode** on (adds "Simulate phone" on the Live page).
+For a demo: Settings → **Demo mode** on (adds "Simulate phone" on the Live page).
+
+## Database (optional)
+
+1. Create a Supabase project and run `supabase/schema.sql` in its SQL Editor (tables, row-level security: the app may only read and add rows).
+2. Create `app/.env` with:
+
+   ```
+   VITE_SUPABASE_URL=...
+   VITE_SUPABASE_PUBLISHABLE_KEY=...
+   ```
+
+   The publishable key is meant for the browser. `.env` is in `.gitignore` and is never committed.
+
+Without these two values the app keeps everything in the browser only.
 
 ## Deploy (Vercel)
 
-Import this repository on vercel.com and set **Root Directory = `app`** (framework: Vite, build: `npm run build`, output: `dist`). `app/vercel.json` makes direct links like `/live` work. Vercel gives an HTTPS address, so the camera also works on phones.
+Import this repository on vercel.com and set **Root Directory = `app`** (framework: Vite, build: `npm run build`, output: `dist`). Add the two `VITE_SUPABASE_…` values as environment variables. `app/vercel.json` makes direct links like `/live` work. Vercel gives an HTTPS address, so the camera also works on phones.
 
 ## Folder structure
 
 ```
 app/                  React web app
-  src/core/           detection + risk logic (plain TypeScript, no React)
-  src/pages/          Home, Live, Trip Report, History, Settings
-  src/components/     camera view, risk ring, tiles, charts, …
+  src/core/           detection, risk, trip, database and test-mode logic (plain TypeScript, no React)
+  src/pages/          Home, Live, Trip Report, History, Results, Settings
+  src/components/     camera view, risk ring, tiles, charts, test setup, …
   src/animations/     GSAP helpers (polish only)
   public/models/      MediaPipe face model, YOLO11n ONNX model and their WebAssembly runtimes
+supabase/             schema.sql (database tables and access rules)
 baseline/             the original minor project (drowsyfinal.py)
-docs/                 ARCHITECTURE.md, USER_GUIDE.md, VIVA_NOTES.md, PLAN.md, progress.md, CLAUDE.md, screenshots/
 ```
 
 ## Notes
